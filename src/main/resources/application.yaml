@@ -31,6 +31,11 @@ mybatis-plus:
   type-aliases-package: com.hmdp.entity
 
 hmdp:
+  jwt:
+    secret: ${HMDP_JWT_SECRET:hmdp-dev-jwt-secret-change-me-please-at-least-32-bytes}
+    issuer: ${HMDP_JWT_ISSUER:hmdp}
+    access-token-ttl: ${HMDP_JWT_ACCESS_TOKEN_TTL:30m}
+    refresh-token-ttl: ${HMDP_JWT_REFRESH_TOKEN_TTL:7d}
   upload:
     image-dir: ${HMDP_IMAGE_UPLOAD_DIR:./data/hmdp/imgs}
   outbox:

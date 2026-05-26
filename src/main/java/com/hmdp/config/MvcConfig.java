@@ -1,10 +1,9 @@
 package com.hmdp.config;
 
+import com.hmdp.auth.JwtAuthenticationInterceptor;
 import com.hmdp.ratelimit.interceptor.RateLimitInterceptor;
 import com.hmdp.utils.LoginInterceptor;
-import com.hmdp.utils.RefreshTokenInterceptor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -35,17 +34,19 @@ public class MvcConfig implements WebMvcConfigurer {
             "/blog/hot",
             "/user/code",
             "/user/login",
+            "/user/refresh",
+            "/user/logout",
             "/voucher/**",
             "/upload/**",
             "/api/cs/**",
             "/cs/**"
     };
 
-    private final StringRedisTemplate stringRedisTemplate;
+    private final JwtAuthenticationInterceptor jwtAuthenticationInterceptor;
     private final RateLimitInterceptor rateLimitInterceptor;
 
-    public MvcConfig(StringRedisTemplate stringRedisTemplate, RateLimitInterceptor rateLimitInterceptor) {
-        this.stringRedisTemplate = stringRedisTemplate;
+    public MvcConfig(JwtAuthenticationInterceptor jwtAuthenticationInterceptor, RateLimitInterceptor rateLimitInterceptor) {
+        this.jwtAuthenticationInterceptor = jwtAuthenticationInterceptor;
         this.rateLimitInterceptor = rateLimitInterceptor;
     }
 
@@ -56,7 +57,7 @@ public class MvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new RefreshTokenInterceptor(stringRedisTemplate))
+        registry.addInterceptor(jwtAuthenticationInterceptor)
                 .excludePathPatterns("/user/code", "/user/login")
                 .excludePathPatterns(SWAGGER_EXCLUDES)
                 .excludePathPatterns(STATIC_EXCLUDES)

@@ -1,11 +1,13 @@
 package com.hmdp.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hmdp.auth.JwtTokenService;
 import com.hmdp.dto.LoginFormDTO;
+import com.hmdp.dto.RefreshTokenRequest;
 import com.hmdp.dto.Result;
+import com.hmdp.dto.TokenPairDTO;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
 import com.hmdp.mapper.UserMapper;
@@ -16,10 +18,9 @@ import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import jakarta.servlet.http.HttpSession;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -37,9 +38,11 @@ import static com.hmdp.utils.RedisConstants.*;
 @Slf4j
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
     private final StringRedisTemplate stringRedisTemplate;
+    private final JwtTokenService jwtTokenService;
 
-    public UserServiceImpl(StringRedisTemplate stringRedisTemplate) {
+    public UserServiceImpl(StringRedisTemplate stringRedisTemplate, JwtTokenService jwtTokenService) {
         this.stringRedisTemplate = stringRedisTemplate;
+        this.jwtTokenService = jwtTokenService;
     }
 
     @Override
@@ -70,21 +73,70 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (user == null) {
             user = createUserWithPhone(phone);
         }
-//        session.setAttribute("user", BeanUtil.copyProperties(user, UserDTO.class));
-        String token = UUID.randomUUID().toString();
         UserDTO userDTO = BeanUtil.copyProperties(user, UserDTO.class);
-        Map<String, Object> map = BeanUtil.beanToMap(userDTO, new HashMap<>(), CopyOptions.create()
-                .setIgnoreNullValue(true)
-                .setFieldValueEditor((fieldName, fieldValue) -> fieldValue.toString()));
-        stringRedisTemplate.opsForHash().putAll(LOGIN_USER_KEY + token, map);
-        stringRedisTemplate.expire(LOGIN_USER_KEY + token, LOGIN_USER_TTL, TimeUnit.SECONDS);
-        return Result.ok(token);
+        stringRedisTemplate.delete(LOGIN_CODE_KEY + phone);
+        return Result.ok(createTokenPair(userDTO));
     }
 
     @Override
-    public Result logout() {
+    public Result refreshToken(RefreshTokenRequest request) {
+        if (request == null || !StringUtils.hasText(request.getRefreshToken())) {
+            return Result.fail("Invalid refresh token");
+        }
+        String refreshToken = request.getRefreshToken();
+        String userId = stringRedisTemplate.opsForValue().get(JWT_REFRESH_TOKEN_KEY + refreshToken);
+        if (!StringUtils.hasText(userId)) {
+            return Result.fail("Invalid refresh token");
+        }
+        User user = getById(Long.valueOf(userId));
+        if (user == null) {
+            stringRedisTemplate.delete(JWT_REFRESH_TOKEN_KEY + refreshToken);
+            return Result.fail("Invalid refresh token");
+        }
+        stringRedisTemplate.delete(JWT_REFRESH_TOKEN_KEY + refreshToken);
+        UserDTO userDTO = BeanUtil.copyProperties(user, UserDTO.class);
+        return Result.ok(createTokenPair(userDTO));
+    }
+
+    @Override
+    public Result logout(String authorization, RefreshTokenRequest request) {
+        if (request != null && StringUtils.hasText(request.getRefreshToken())) {
+            stringRedisTemplate.delete(JWT_REFRESH_TOKEN_KEY + request.getRefreshToken());
+        }
+        blacklistAccessToken(authorization);
         UserHolder.removeUser();
         return Result.ok();
+    }
+
+    private TokenPairDTO createTokenPair(UserDTO userDTO) {
+        String accessToken = jwtTokenService.createAccessToken(userDTO);
+        String refreshToken = UUID.randomUUID().toString();
+        stringRedisTemplate.opsForValue().set(
+                JWT_REFRESH_TOKEN_KEY + refreshToken,
+                String.valueOf(userDTO.getId()),
+                jwtTokenService.getRefreshTokenTtlSeconds(),
+                TimeUnit.SECONDS);
+        return new TokenPairDTO(accessToken, refreshToken, "Bearer", jwtTokenService.getAccessTokenTtlSeconds());
+    }
+
+    private void blacklistAccessToken(String authorization) {
+        String accessToken = jwtTokenService.resolveToken(authorization);
+        if (!StringUtils.hasText(accessToken)) {
+            return;
+        }
+        try {
+            String tokenId = jwtTokenService.parseTokenId(accessToken);
+            long remainingSeconds = jwtTokenService.getRemainingSeconds(accessToken);
+            if (remainingSeconds > 0) {
+                stringRedisTemplate.opsForValue().set(
+                        JWT_BLACKLIST_KEY + tokenId,
+                        "1",
+                        remainingSeconds,
+                        TimeUnit.SECONDS);
+            }
+        } catch (RuntimeException ex) {
+            log.debug("Skip access token blacklist: {}", ex.getMessage());
+        }
     }
 
     private User createUserWithPhone(String phone) {

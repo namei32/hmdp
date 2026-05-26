@@ -2,6 +2,7 @@ package com.hmdp.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.hmdp.dto.LoginFormDTO;
+import com.hmdp.dto.RefreshTokenRequest;
 import com.hmdp.dto.Result;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
@@ -10,6 +11,7 @@ import com.hmdp.service.IUserInfoService;
 import com.hmdp.service.IUserService;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpSession;
@@ -52,13 +54,19 @@ public class UserController {
         return userService.login(loginForm, session);
     }
 
+    @PostMapping("/refresh")
+    public Result refreshToken(@RequestBody RefreshTokenRequest request) {
+        return userService.refreshToken(request);
+    }
+
     /**
      * 登出功能
      * @return 无
      */
     @PostMapping("/logout")
-    public Result logout() {
-        return userService.logout();
+    public Result logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+                         @RequestBody(required = false) RefreshTokenRequest request) {
+        return userService.logout(authorization, request);
     }
 
     @GetMapping("/me")
