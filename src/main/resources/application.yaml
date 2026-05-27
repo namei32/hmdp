@@ -26,6 +26,21 @@ spring:
         options:
           model: ${HMDP_AI_MODEL:deepseek-chat}
           max-tokens: ${HMDP_AI_MAX_TOKENS:1024}
+    mcp:
+      server:
+        enabled: ${HMDP_MCP_ENABLED:false}
+        protocol: ${HMDP_MCP_PROTOCOL:STREAMABLE}
+        name: ${HMDP_MCP_SERVER_NAME:hmdp-mcp-server}
+        version: ${HMDP_MCP_SERVER_VERSION:1.0.0}
+        type: SYNC
+        instructions: "HMDP local MCP server exposing shop, voucher, blog, user, and order query tools."
+        capabilities:
+          tool: true
+          resource: false
+          prompt: false
+          completion: false
+        streamable-http:
+          mcp-endpoint: ${HMDP_MCP_ENDPOINT:/mcp}
 
 mybatis-plus:
   type-aliases-package: com.hmdp.entity

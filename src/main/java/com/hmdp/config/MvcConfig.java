@@ -39,7 +39,11 @@ public class MvcConfig implements WebMvcConfigurer {
             "/voucher/**",
             "/upload/**",
             "/api/cs/**",
-            "/cs/**"
+            "/cs/**",
+            "/mcp",
+            "/mcp/**",
+            "/sse",
+            "/sse/**"
     };
 
     private final JwtAuthenticationInterceptor jwtAuthenticationInterceptor;
