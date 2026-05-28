@@ -2,6 +2,7 @@ local voucherId = ARGV[1]
 local userId = ARGV[2]
 local orderId = ARGV[3]
 local pendingTtlSeconds = tonumber(ARGV[4])
+local nowMillis = ARGV[5]
 
 local stockKey = KEYS[1]
 local orderKey = KEYS[2]
@@ -22,7 +23,9 @@ redis.call('hset', pendingKey,
         'orderId', orderId,
         'userId', userId,
         'voucherId', voucherId,
-        'status', 'PENDING')
+        'status', 'PENDING',
+        'createTime', nowMillis,
+        'updateTime', nowMillis)
 redis.call('expire', pendingKey, pendingTtlSeconds)
 
 return 0

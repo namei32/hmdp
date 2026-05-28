@@ -66,7 +66,8 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
                 voucherId.toString(),
                 userId.toString(),
                 String.valueOf(orderId),
-                String.valueOf(TimeUnit.MINUTES.toSeconds(RedisConstants.SECKILL_PENDING_ORDER_TTL)));
+                String.valueOf(TimeUnit.MINUTES.toSeconds(RedisConstants.SECKILL_PENDING_ORDER_TTL)),
+                String.valueOf(System.currentTimeMillis()));
         if (result == null) {
             return Result.fail("秒杀请求处理失败");
         }

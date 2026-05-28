@@ -67,6 +67,38 @@ public class MessageOutboxService extends ServiceImpl<MessageOutboxMapper, Messa
                 .update();
     }
 
+    public MessageOutbox findLatest(String topic, String messageKey) {
+        List<MessageOutbox> messages = lambdaQuery()
+                .eq(MessageOutbox::getTopic, topic)
+                .eq(MessageOutbox::getMessageKey, messageKey)
+                .orderByDesc(MessageOutbox::getId)
+                .last("LIMIT 1")
+                .list();
+        return messages.isEmpty() ? null : messages.get(0);
+    }
+
+    public List<MessageOutbox> findStaleUnsentMessages(String topic, long staleSeconds, int limit) {
+        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(staleSeconds);
+        return lambdaQuery()
+                .eq(MessageOutbox::getTopic, topic)
+                .in(MessageOutbox::getStatus, MessageOutboxStatus.INIT,
+                        MessageOutboxStatus.FAILED, MessageOutboxStatus.SENDING)
+                .le(MessageOutbox::getUpdateTime, cutoff)
+                .orderByAsc(MessageOutbox::getUpdateTime)
+                .last("LIMIT " + Math.max(limit, 1))
+                .list();
+    }
+
+    public void requeueNow(MessageOutbox message) {
+        lambdaUpdate()
+                .eq(MessageOutbox::getId, message.getId())
+                .ne(MessageOutbox::getStatus, MessageOutboxStatus.SENT)
+                .set(MessageOutbox::getStatus, MessageOutboxStatus.FAILED)
+                .set(MessageOutbox::getNextRetryTime, LocalDateTime.now())
+                .set(MessageOutbox::getUpdateTime, LocalDateTime.now())
+                .update();
+    }
+
     private boolean claimMessage(MessageOutbox message) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime sendingDeadline = now.plusSeconds(SENDING_TIMEOUT_SECONDS);
