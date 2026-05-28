@@ -8,7 +8,6 @@ import com.hmdp.dto.UserDTO;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -107,7 +106,6 @@ public class AiCustomerService {
         String content = chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(prompt)
-                .options(OpenAiChatOptions.builder().model(aiConfig.getModel()).build())
                 .call()
                 .content();
         if (content == null || content.trim().isEmpty()) {

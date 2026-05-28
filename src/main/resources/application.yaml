@@ -56,14 +56,9 @@ hmdp:
   outbox:
     publish-fixed-delay: ${HMDP_OUTBOX_PUBLISH_FIXED_DELAY:5000}
   ai:
-    enabled: ${HMDP_AI_ENABLED:false}
-    api-key: ${HMDP_AI_API_KEY:}
-    base-url: ${HMDP_AI_BASE_URL:https://api.deepseek.com}
-    model: ${HMDP_AI_MODEL:deepseek-chat}
-    max-tokens: ${HMDP_AI_MAX_TOKENS:1024}
+    enabled: ${HMDP_AI_ENABLED:true}
     context-max-messages: ${HMDP_AI_CONTEXT_MAX_MESSAGES:20}
     conversation-ttl: ${HMDP_AI_CONVERSATION_TTL:1800}
-    api-version: ${HMDP_AI_API_VERSION:2023-06-01}
 
 logging:
   level:
