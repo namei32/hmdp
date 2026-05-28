@@ -270,9 +270,11 @@
                 ? '<div class="message-avatar assistant-avatar">AI</div>'
                 : '<div class="message-avatar user-avatar">我</div>';
             var toneClass = m.tone === 'error' ? ' error' : '';
-            var bubbleHtml = '<div class="message-text">' + renderMarkdown(m.content || '') + '</div>';
+            var streamingTextAttr = i === streamingMsgIndex ? ' data-streaming-text="true"' : '';
+            var bubbleHtml = '<div class="message-text"' + streamingTextAttr + '>' + renderMarkdown(m.content || '') + '</div>';
+            var streamingRowAttr = i === streamingMsgIndex ? ' data-streaming-row="true"' : '';
 
-            html += '<div class="message-row ' + roleClass + '">' +
+            html += '<div class="message-row ' + roleClass + '"' + streamingRowAttr + '>' +
                 (roleClass === 'assistant' ? avatarHtml : '') +
                 '<div class="message-bubble ' + roleClass + toneClass + '">' + bubbleHtml + '</div>' +
                 (roleClass === 'user' ? avatarHtml : '') +
@@ -281,7 +283,7 @@
 
         // Typing indicator
         if (state.isStreaming) {
-            html += '<div class="message-row assistant">' +
+            html += '<div class="message-row assistant stream-typing-row">' +
                 '<div class="message-avatar assistant-avatar">AI</div>' +
                 '<div class="message-bubble assistant typing-bubble">' +
                 '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>' +
@@ -289,6 +291,9 @@
         }
 
         el.messagesContainer.innerHTML = html;
+        streamingMessageTextEl = streamingMsgIndex >= 0
+            ? el.messagesContainer.querySelector('[data-streaming-text="true"]')
+            : null;
 
         // Tool result toggle
         var headers = el.messagesContainer.querySelectorAll('.tool-result-header');
@@ -362,6 +367,8 @@
         state.activeConvId = id;
         state.messages = [];
         state.isStreaming = false;
+        streamingMsgIndex = -1;
+        streamingMessageTextEl = null;
         renderMessages();
         renderConversations();
 
@@ -412,6 +419,8 @@
         state.messages = [];
         state.currentStreamContent = '';
         state.isStreaming = false;
+        streamingMsgIndex = -1;
+        streamingMessageTextEl = null;
         hideError();
         renderMessages();
         renderConversations();
@@ -427,6 +436,33 @@
        ================================================================ */
 
     var streamingMsgIndex = -1;
+    var streamingMessageTextEl = null;
+
+    function ensureStreamingMessageElement() {
+        if (streamingMessageTextEl && document.body.contains(streamingMessageTextEl)) {
+            return streamingMessageTextEl;
+        }
+
+        el.chatMessages.style.display = '';
+        el.welcomeScreen.style.display = 'none';
+
+        var typingRow = el.messagesContainer.querySelector('.stream-typing-row');
+        if (typingRow && typingRow.parentNode) {
+            typingRow.parentNode.removeChild(typingRow);
+        }
+
+        var row = document.createElement('div');
+        row.className = 'message-row assistant';
+        row.setAttribute('data-streaming-row', 'true');
+        row.innerHTML =
+            '<div class="message-avatar assistant-avatar">AI</div>' +
+            '<div class="message-bubble assistant">' +
+            '<div class="message-text" data-streaming-text="true"></div>' +
+            '</div>';
+        el.messagesContainer.appendChild(row);
+        streamingMessageTextEl = row.querySelector('[data-streaming-text="true"]');
+        return streamingMessageTextEl;
+    }
 
     function sendMessage(text) {
         var msg = (text || el.chatInput.value).trim();
@@ -438,6 +474,7 @@
         state.isStreaming = true;
         state.currentStreamContent = '';
         streamingMsgIndex = -1;
+        streamingMessageTextEl = null;
 
         // Add user message
         state.messages.push({ role: 'user', type: 'text', content: msg });
@@ -628,12 +665,16 @@
 
         state.messages[streamingMsgIndex].content += chunk;
         state.currentStreamContent += chunk;
-        renderMessages();
+
+        var textEl = ensureStreamingMessageElement();
+        textEl.textContent = state.messages[streamingMsgIndex].content;
+        scrollToBottom();
     }
 
     function finishStreaming() {
         state.isStreaming = false;
         streamingMsgIndex = -1;
+        streamingMessageTextEl = null;
         state.currentStreamContent = '';
         renderMessages();
         scrollToBottom();
