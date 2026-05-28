@@ -1,6 +1,7 @@
 package com.hmdp.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
+import com.hmdp.cache.CacheInvalidationPublisher;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Shop;
 import com.hmdp.utils.CacheClient;
@@ -41,6 +42,8 @@ class ShopServiceImplTest {
     private Cache<Long, Shop> shopLocalCache;
     @Mock
     private RBloomFilter<Long> bloomFilter;
+    @Mock
+    private CacheInvalidationPublisher cacheInvalidationPublisher;
 
     @BeforeEach
     void setUp() {
@@ -48,7 +51,8 @@ class ShopServiceImplTest {
                 stringRedisTemplate,
                 cacheClient,
                 redissonClient,
-                shopLocalCache));
+                shopLocalCache,
+                cacheInvalidationPublisher));
 
         lenient().when(redissonClient.<Long>getBloomFilter(RedisConstants.SHOP_ID_BLOOM_FILTER_KEY))
                 .thenReturn(bloomFilter);
@@ -101,5 +105,6 @@ class ShopServiceImplTest {
         assertThat(result.getSuccess()).isTrue();
         verify(shopLocalCache).invalidate(1L);
         verify(stringRedisTemplate).delete(RedisConstants.CACHE_SHOP_KEY + 1L);
+        verify(cacheInvalidationPublisher).publishShopInvalidation(1L, "shop_updated");
     }
 }

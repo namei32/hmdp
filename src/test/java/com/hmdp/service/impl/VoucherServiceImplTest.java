@@ -1,6 +1,7 @@
 package com.hmdp.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
+import com.hmdp.cache.CacheInvalidationPublisher;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.Voucher;
 import com.hmdp.mapper.VoucherMapper;
@@ -45,6 +46,8 @@ class VoucherServiceImplTest {
     private CacheClient cacheClient;
     @Mock
     private Cache<Long, List<Voucher>> voucherListLocalCache;
+    @Mock
+    private CacheInvalidationPublisher cacheInvalidationPublisher;
 
     @BeforeEach
     void setUp() {
@@ -57,7 +60,8 @@ class VoucherServiceImplTest {
                 stringRedisTemplate,
                 cacheClient,
                 voucherListLocalCache,
-                validationChain));
+                validationChain,
+                cacheInvalidationPublisher));
         ReflectionTestUtils.setField(voucherService, "baseMapper", voucherMapper);
     }
 
@@ -71,6 +75,7 @@ class VoucherServiceImplTest {
         assertThat(saved).isTrue();
         verify(stringRedisTemplate).delete(RedisConstants.CACHE_VOUCHER_LIST_KEY + voucher.getShopId());
         verify(voucherListLocalCache).invalidate(voucher.getShopId());
+        verify(cacheInvalidationPublisher).publishVoucherListInvalidation(voucher.getShopId(), "voucher_list_changed");
     }
 
     @Test

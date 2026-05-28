@@ -2,6 +2,7 @@ package com.hmdp.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.benmanes.caffeine.cache.Cache;
+import com.hmdp.cache.CacheInvalidationPublisher;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.Voucher;
@@ -34,18 +35,21 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
     private final CacheClient cacheClient;
     private final Cache<Long, List<Voucher>> voucherListLocalCache;
     private final SeckillVoucherCreateValidationChain seckillVoucherCreateValidationChain;
+    private final CacheInvalidationPublisher cacheInvalidationPublisher;
 
     public VoucherServiceImpl(
             ISeckillVoucherService seckillVoucherService,
             StringRedisTemplate stringRedisTemplate,
             CacheClient cacheClient,
             @Qualifier("voucherListLocalCache") Cache<Long, List<Voucher>> voucherListLocalCache,
-            SeckillVoucherCreateValidationChain seckillVoucherCreateValidationChain) {
+            SeckillVoucherCreateValidationChain seckillVoucherCreateValidationChain,
+            CacheInvalidationPublisher cacheInvalidationPublisher) {
         this.seckillVoucherService = seckillVoucherService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.cacheClient = cacheClient;
         this.voucherListLocalCache = voucherListLocalCache;
         this.seckillVoucherCreateValidationChain = seckillVoucherCreateValidationChain;
+        this.cacheInvalidationPublisher = cacheInvalidationPublisher;
     }
 
     @Override
@@ -145,6 +149,7 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
         Runnable evict = () -> {
             stringRedisTemplate.delete(key);
             voucherListLocalCache.invalidate(shopId);
+            cacheInvalidationPublisher.publishVoucherListInvalidation(shopId, "voucher_list_changed");
         };
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

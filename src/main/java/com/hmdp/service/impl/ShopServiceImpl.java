@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.benmanes.caffeine.cache.Cache;
+import com.hmdp.cache.CacheInvalidationPublisher;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Shop;
 import com.hmdp.mapper.ShopMapper;
@@ -22,6 +23,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,16 +53,19 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     private final CacheClient cacheClient;
     private final RedissonClient redissonClient;
     private final Cache<Long, Shop> shopLocalCache;
+    private final CacheInvalidationPublisher cacheInvalidationPublisher;
 
     public ShopServiceImpl(
             StringRedisTemplate stringRedisTemplate,
             CacheClient cacheClient,
             RedissonClient redissonClient,
-            @Qualifier("shopLocalCache") Cache<Long, Shop> shopLocalCache) {
+            @Qualifier("shopLocalCache") Cache<Long, Shop> shopLocalCache,
+            CacheInvalidationPublisher cacheInvalidationPublisher) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.cacheClient = cacheClient;
         this.redissonClient = redissonClient;
         this.shopLocalCache = shopLocalCache;
+        this.cacheInvalidationPublisher = cacheInvalidationPublisher;
     }
 
     @Override
@@ -88,7 +94,7 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         boolean saved = super.save(shop);
         if (saved && shop.getId() != null) {
             getShopBloomFilter().add(shop.getId());
-            shopLocalCache.invalidate(shop.getId());
+            handleShopCacheEvict(shop.getId(), "shop_saved");
         }
         return saved;
     }
@@ -99,10 +105,31 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         if (shopId == null) {
             return Result.fail("店铺id不能为空");
         }
-        updateById(shop);
-        shopLocalCache.invalidate(shopId);
-        stringRedisTemplate.delete(CACHE_SHOP_KEY + shopId);
+        boolean updated = updateById(shop);
+        if (!updated) {
+            return Result.fail("店铺不存在或更新失败");
+        }
+        handleShopCacheEvict(shopId, "shop_updated");
         return Result.ok();
+    }
+
+    private void handleShopCacheEvict(Long shopId, String reason) {
+        Runnable evict = () -> {
+            stringRedisTemplate.delete(CACHE_SHOP_KEY + shopId);
+            shopLocalCache.invalidate(shopId);
+            cacheInvalidationPublisher.publishShopInvalidation(shopId, reason);
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evict.run();
+                }
+            });
+        } else {
+            evict.run();
+        }
     }
 
     private RBloomFilter<Long> getShopBloomFilter() {
