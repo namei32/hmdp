@@ -6,39 +6,65 @@ import com.hmdp.ai.conversation.ConversationService;
 import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.utils.UserHolder;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Service
 @ConditionalOnProperty(prefix = "hmdp.ai", name = "enabled", havingValue = "true")
 public class AiCustomerService {
 
+    private static final String SYSTEM_PROMPT = """
+            你是黑马点评平台的智能客服助手“小点”。你可以帮助用户：
+            - 查询商户信息，包括按名称、类型、位置搜索
+            - 查看优惠券和秒杀活动
+            - 查询订单状态，订单信息需要用户已登录
+            - 浏览探店笔记和热门内容
+            - 解答平台使用问题
+
+            回答要求：
+            1. 简洁准确，使用中文回答。
+            2. 可以调用工具查询平台真实数据，但不要向用户暴露工具名、函数名、参数或内部调用过程。
+            3. 查询到商户后，列出商户名称、评分、均价、地址等关键信息，并保留商户 ID，便于用户追问。
+            4. 涉及订单等敏感信息时，如果用户未登录，请引导用户先登录。
+            5. 涉及价格、时间、库存等信息务必基于工具结果，不要编造。
+            6. 如果问题超出能力范围，请诚实说明并建议联系人工客服。
+            """;
+
+    private static final String EMPTY_AI_RESPONSE = "抱歉，我暂时没有得到有效回复，请稍后再试。";
+    private static final AtomicInteger AI_STREAM_THREAD_ID = new AtomicInteger();
+    private static final ExecutorService AI_STREAM_EXECUTOR = new ThreadPoolExecutor(
+            4,
+            16,
+            60L,
+            TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(200),
+            runnable -> {
+                Thread thread = new Thread(runnable, "ai-stream-" + AI_STREAM_THREAD_ID.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.CallerRunsPolicy());
+
     private final ChatClient chatClient;
     private final AiConfig aiConfig;
     private final ConversationService conversationService;
-
-    private static final String SYSTEM_PROMPT =
-            "你是黑马点评平台的智能客服助手“小点”。你可以帮助用户：\n" +
-            "- 查询商户信息（按名称、类型、位置搜索）\n" +
-            "- 查看优惠券和秒杀活动\n" +
-            "- 查询订单状态（需要用户已登录）\n" +
-            "- 浏览探店笔记和热门内容\n" +
-            "- 解答平台使用问题\n\n" +
-            "回答要求：\n" +
-            "1. 简洁准确，使用中文回答。\n" +
-            "2. 可以调用工具查询平台真实数据，但不要向用户暴露工具名、函数名、参数或内部调用过程。\n" +
-            "3. 查询到商户后，列出商户名称、评分、均价、地址等关键信息，并保留商户ID，便于用户追问。\n" +
-            "4. 涉及订单等敏感信息时，如果用户未登录，请引导用户先登录。\n" +
-            "5. 涉及价格、时间、库存等信息务必基于工具结果，不要编造。\n" +
-            "6. 如果问题超出能力范围，请诚实说明并建议联系人工客服。";
 
     public AiCustomerService(
             ChatClient.Builder chatClientBuilder,
@@ -53,10 +79,14 @@ public class AiCustomerService {
     }
 
     /**
-     * Handle a chat message and stream the final Spring AI response via SSE.
+     * Streams model chunks through SSE and saves the full assistant response when the stream completes.
      */
     public void handleChat(String conversationId, String userMessage, SseEmitter emitter) {
         UserDTO currentUser = UserHolder.getUser();
+        AtomicBoolean clientConnected = new AtomicBoolean(true);
+        emitter.onCompletion(() -> clientConnected.set(false));
+        emitter.onTimeout(() -> clientConnected.set(false));
+        emitter.onError(e -> clientConnected.set(false));
 
         CompletableFuture.runAsync(() -> {
             if (currentUser != null) {
@@ -72,46 +102,70 @@ public class AiCustomerService {
                         .timestamp(System.currentTimeMillis())
                         .build());
 
-                String assistantContent = callSpringAi(conv);
-
-                if (assistantContent != null && !assistantContent.trim().isEmpty()) {
+                String assistantContent = streamSpringAi(conv, emitter, clientConnected);
+                if (StringUtils.hasText(assistantContent)) {
                     conv.addMessage(Conversation.Message.builder()
                             .role("assistant")
-                            .content(assistantContent)
+                            .content(assistantContent.trim())
                             .timestamp(System.currentTimeMillis())
                             .build());
-                    sendSseEvent(emitter, "text", ToolUtils.mapOf("content", assistantContent));
                 }
 
                 conversationService.saveConversation(conv);
-                sendSseEvent(emitter, "meta", ToolUtils.mapOf("conversationId", conv.getId()));
-                sendSseEvent(emitter, "done", "complete");
-                emitter.complete();
+                if (clientConnected.get()) {
+                    sendSseEvent(emitter, "meta", ToolUtils.mapOf("conversationId", conv.getId()));
+                    sendSseEvent(emitter, "done", "complete");
+                    completeEmitter(emitter);
+                }
             } catch (Exception e) {
+                if (isClientDisconnected(e)) {
+                    log.debug("AI stream client disconnected: {}", e.getMessage());
+                    return;
+                }
                 log.error("Spring AI chat handling error", e);
-                try {
+                if (clientConnected.get()) {
                     sendSseEvent(emitter, "error", ToolUtils.mapOf("message", normalizeErrorMessage(e)));
-                    emitter.complete();
-                } catch (Exception ex) {
-                    emitter.completeWithError(ex);
+                    completeEmitter(emitter);
                 }
             } finally {
+                clientConnected.set(false);
                 UserHolder.removeUser();
             }
-        });
+        }, AI_STREAM_EXECUTOR);
     }
 
-    private String callSpringAi(Conversation conv) {
+    private String streamSpringAi(Conversation conv, SseEmitter emitter, AtomicBoolean clientConnected) {
         String prompt = buildConversationPrompt(conv);
-        String content = chatClient.prompt()
+        StringBuilder assistantBuffer = new StringBuilder();
+
+        chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(prompt)
-                .call()
-                .content();
-        if (content == null || content.trim().isEmpty()) {
-            return "抱歉，我暂时没有得到有效回复，请稍后再试。";
+                .stream()
+                .content()
+                .doOnNext(chunk -> {
+                    if (!clientConnected.get()) {
+                        throw new ClientDisconnectedException();
+                    }
+                    if (chunk == null || chunk.isEmpty()) {
+                        return;
+                    }
+                    assistantBuffer.append(chunk);
+                    if (!sendSseEvent(emitter, "text", ToolUtils.mapOf("content", chunk))) {
+                        clientConnected.set(false);
+                        throw new ClientDisconnectedException();
+                    }
+                })
+                .blockLast();
+
+        String content = assistantBuffer.toString();
+        if (!StringUtils.hasText(content)) {
+            if (!sendSseEvent(emitter, "text", ToolUtils.mapOf("content", EMPTY_AI_RESPONSE))) {
+                throw new ClientDisconnectedException();
+            }
+            return EMPTY_AI_RESPONSE;
         }
-        return content.trim();
+        return content;
     }
 
     private String buildConversationPrompt(Conversation conv) {
@@ -119,7 +173,7 @@ public class AiCustomerService {
         StringBuilder prompt = new StringBuilder();
         prompt.append("以下是本次会话的最近上下文，请基于上下文回答最后一个用户问题。\n\n");
         for (Conversation.Message message : recentMessages) {
-            if (message == null || message.getContent() == null || message.getContent().trim().isEmpty()) {
+            if (message == null || !StringUtils.hasText(message.getContent())) {
                 continue;
             }
             if ("tool".equals(message.getRole())) {
@@ -148,31 +202,64 @@ public class AiCustomerService {
         if (message == null) {
             return "AI 服务暂时不可用，请稍后再试。";
         }
-        if (message.contains("401") || message.toLowerCase().contains("api key")) {
-            return "AI 服务密钥未配置或无效，请检查 HMDP_AI_API_KEY。";
+        String lowerMessage = message.toLowerCase();
+        if (message.contains("401") || lowerMessage.contains("api key")) {
+            return "AI 服务密钥未配置或无效，请检查 AI_API_KEY 或 HMDP_AI_API_KEY。";
         }
-        if (message.toLowerCase().contains("timeout")) {
+        if (lowerMessage.contains("timeout")) {
             return "AI 服务响应超时，请稍后再试。";
         }
         return "AI 服务暂时不可用：" + message;
     }
 
-    private void sendSseEvent(SseEmitter emitter, String name, Object data) {
+    private boolean sendSseEvent(SseEmitter emitter, String name, Object data) {
         try {
             SseEmitter.SseEventBuilder event = SseEmitter.event().name(name).data(data);
             emitter.send(event);
+            return true;
         } catch (Exception e) {
             log.debug("SSE send failed (client may have disconnected): {}", e.getMessage());
+            return false;
         }
     }
 
+    private void completeEmitter(SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (Exception e) {
+            log.debug("SSE complete failed (client may have disconnected): {}", e.getMessage());
+        }
+    }
+
+    private boolean isClientDisconnected(Throwable ex) {
+        Throwable current = ex;
+        while (current != null) {
+            if (current instanceof ClientDisconnectedException || current instanceof CancellationException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private Conversation getOrCreateConversation(String convId, Long userId) {
-        if (convId != null && !convId.isEmpty()) {
+        if (StringUtils.hasText(convId)) {
             Conversation existing = conversationService.getConversation(convId);
             if (existing != null) {
                 return existing;
             }
         }
         return conversationService.createConversation(userId);
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        AI_STREAM_EXECUTOR.shutdown();
+    }
+
+    private static class ClientDisconnectedException extends CancellationException {
+        ClientDisconnectedException() {
+            super("SSE client disconnected");
+        }
     }
 }
