@@ -92,15 +92,20 @@ public class AiCustomerService {
             if (currentUser != null) {
                 UserHolder.saveUser(currentUser);
             }
+            Conversation conv = null;
             try {
                 Long userId = currentUser != null ? currentUser.getId() : null;
-                Conversation conv = getOrCreateConversation(conversationId, userId);
+                conv = getOrCreateConversation(conversationId, userId);
 
                 conv.addMessage(Conversation.Message.builder()
                         .role("user")
                         .content(userMessage)
                         .timestamp(System.currentTimeMillis())
                         .build());
+                conversationService.saveConversation(conv);
+                if (clientConnected.get()) {
+                    sendSseEvent(emitter, "meta", ToolUtils.mapOf("conversationId", conv.getId()));
+                }
 
                 String assistantContent = streamSpringAi(conv, emitter, clientConnected);
                 if (StringUtils.hasText(assistantContent)) {
@@ -113,7 +118,6 @@ public class AiCustomerService {
 
                 conversationService.saveConversation(conv);
                 if (clientConnected.get()) {
-                    sendSseEvent(emitter, "meta", ToolUtils.mapOf("conversationId", conv.getId()));
                     sendSseEvent(emitter, "done", "complete");
                     completeEmitter(emitter);
                 }
