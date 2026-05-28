@@ -105,6 +105,151 @@
         return text;
     }
 
+    var ANON_CONVERSATIONS_KEY = 'hmdp:cs:anonymousConversations';
+    var AUTH_TOKEN_KEYS = [
+        'hmdp_access_token',
+        'hmdp:accessToken',
+        'hmdp_token_pair',
+        'accessToken',
+        'access_token',
+        'tokenPair',
+        'token',
+        'Authorization',
+        'authorization',
+        'HMDP_ACCESS_TOKEN'
+    ];
+
+    function storageGet(storage, key) {
+        try {
+            return storage ? storage.getItem(key) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function storageSet(storage, key, value) {
+        try {
+            if (storage) storage.setItem(key, value);
+        } catch (e) {
+            // Browser storage can be disabled; chat still works without history.
+        }
+    }
+
+    function normalizeToken(raw) {
+        if (!raw) return '';
+        var token = String(raw).trim();
+        if (!token) return '';
+        if (token.charAt(0) === '{') {
+            try {
+                var parsed = JSON.parse(token);
+                token = parsed.accessToken || parsed.token || parsed.value || '';
+            } catch (e) {
+                return '';
+            }
+        }
+        if (token.indexOf('Bearer ') === 0) {
+            token = token.substring(7).trim();
+        }
+        return token;
+    }
+
+    function getAccessToken() {
+        for (var i = 0; i < AUTH_TOKEN_KEYS.length; i++) {
+            var key = AUTH_TOKEN_KEYS[i];
+            var token = normalizeToken(storageGet(window.localStorage, key) || storageGet(window.sessionStorage, key));
+            if (token) return token;
+        }
+        return '';
+    }
+
+    function hasAccessToken() {
+        return !!getAccessToken();
+    }
+
+    function withAuthHeaders(headers) {
+        var result = {};
+        if (headers) {
+            for (var name in headers) {
+                if (Object.prototype.hasOwnProperty.call(headers, name)) {
+                    result[name] = headers[name];
+                }
+            }
+        }
+        var token = getAccessToken();
+        if (token && !result.Authorization && !result.authorization) {
+            result.Authorization = 'Bearer ' + token;
+        }
+        return result;
+    }
+
+    function loadAnonymousConversations() {
+        var raw = storageGet(window.localStorage, ANON_CONVERSATIONS_KEY);
+        if (!raw) return [];
+        try {
+            var list = JSON.parse(raw);
+            if (!Array.isArray(list)) return [];
+            return list.filter(function (item) {
+                return item && item.id;
+            }).sort(function (a, b) {
+                return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
+            }).slice(0, 50);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveAnonymousConversations(list) {
+        storageSet(window.localStorage, ANON_CONVERSATIONS_KEY, JSON.stringify((list || []).slice(0, 50)));
+    }
+
+    function firstUserMessageTitle() {
+        for (var i = 0; i < state.messages.length; i++) {
+            var message = state.messages[i];
+            if (message && message.role === 'user' && message.content) {
+                return message.content.length > 20 ? message.content.substring(0, 20) + '...' : message.content;
+            }
+        }
+        return 'New conversation';
+    }
+
+    function upsertAnonymousConversation(id) {
+        if (!id || hasAccessToken()) return;
+        var now = Date.now();
+        var list = loadAnonymousConversations();
+        var existing = null;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) {
+                existing = list[i];
+                break;
+            }
+        }
+        if (!existing) {
+            existing = { id: id, createdAt: now };
+            list.unshift(existing);
+        }
+        existing.title = firstUserMessageTitle();
+        existing.messageCount = state.messages.length;
+        existing.lastActiveAt = now;
+        list.sort(function (a, b) {
+            return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
+        });
+        saveAnonymousConversations(list);
+        state.conversations = list.slice(0, 50);
+        renderConversations();
+    }
+
+    function removeAnonymousConversation(id) {
+        if (!id) return;
+        var list = loadAnonymousConversations().filter(function (item) {
+            return item.id !== id;
+        });
+        saveAnonymousConversations(list);
+        if (!hasAccessToken()) {
+            state.conversations = list;
+            renderConversations();
+        }
+    }
+
     /* ================================================================
        Error banner
        ================================================================ */
@@ -326,7 +471,9 @@
        ================================================================ */
 
     function apiFetch(url, opts) {
-        return fetch(url, opts)
+        var requestOptions = opts || {};
+        requestOptions.headers = withAuthHeaders(requestOptions.headers || {});
+        return fetch(url, requestOptions)
             .then(function (r) {
                 if (!r.ok) throw new Error('请求失败 (' + r.status + ')');
                 var ct = r.headers.get('content-type') || '';
@@ -344,9 +491,18 @@
        Conversations CRUD
        ================================================================ */
 
-    function loadConversations() {
-        state.conversationsLoading = true;
-        renderConversations();
+    function loadConversations(silent) {
+        if (!hasAccessToken()) {
+            state.conversationsLoading = false;
+            state.conversations = loadAnonymousConversations();
+            renderConversations();
+            return;
+        }
+
+        state.conversationsLoading = !silent;
+        if (!silent) {
+            renderConversations();
+        }
 
         apiFetch('/api/cs/conversations')
             .then(function (result) {
@@ -384,6 +540,11 @@
                             content: m.content || '',
                         };
                     });
+                } else {
+                    removeAnonymousConversation(id);
+                    state.activeConvId = null;
+                    state.messages = [];
+                    showError('Conversation not found or expired');
                 }
                 renderMessages();
                 renderConversations();
@@ -402,12 +563,13 @@
     function deleteConversation(id) {
         apiFetch('/api/cs/conversation/' + id, { method: 'DELETE' })
             .then(function () {
+                removeAnonymousConversation(id);
                 if (state.activeConvId === id) {
                     state.activeConvId = null;
                     state.messages = [];
                     renderMessages();
                 }
-                loadConversations();
+                loadConversations(true);
             })
             .catch(function (e) {
                 showError('删除对话失败: ' + e.message);
@@ -492,7 +654,7 @@
 
         fetch('/api/cs/chat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: withAuthHeaders({ 'Content-Type': 'application/json' }),
             body: body
         }).then(function (resp) {
             if (!resp.ok) {
@@ -621,8 +783,11 @@
                 break;
 
             case 'meta':
-                if (data.conversationId && !state.activeConvId) {
-                    state.activeConvId = data.conversationId;
+                if (data.conversationId) {
+                    if (!state.activeConvId) {
+                        state.activeConvId = data.conversationId;
+                    }
+                    upsertAnonymousConversation(data.conversationId);
                 }
                 break;
 
@@ -671,16 +836,47 @@
         scrollToBottom();
     }
 
+    function removeTypingIndicator() {
+        var typingRow = el.messagesContainer.querySelector('.stream-typing-row');
+        if (typingRow && typingRow.parentNode) {
+            typingRow.parentNode.removeChild(typingRow);
+        }
+    }
+
+    function finalizeStreamingMessageInPlace() {
+        if (streamingMsgIndex < 0 || !streamingMessageTextEl || !document.body.contains(streamingMessageTextEl)) {
+            return false;
+        }
+        var message = state.messages[streamingMsgIndex];
+        streamingMessageTextEl.innerHTML = renderMarkdown(message ? message.content || '' : '');
+        streamingMessageTextEl.removeAttribute('data-streaming-text');
+        var row = streamingMessageTextEl.closest('[data-streaming-row="true"]');
+        if (row) {
+            row.removeAttribute('data-streaming-row');
+        }
+        return true;
+    }
+
     function finishStreaming() {
+        if (!state.isStreaming && streamingMsgIndex < 0 && !streamingMessageTextEl) {
+            updateSendButton();
+            return;
+        }
+        var finalizedInPlace = finalizeStreamingMessageInPlace();
         state.isStreaming = false;
+        removeTypingIndicator();
         streamingMsgIndex = -1;
         streamingMessageTextEl = null;
         state.currentStreamContent = '';
-        renderMessages();
+        if (!finalizedInPlace) {
+            renderMessages();
+        }
         scrollToBottom();
         updateSendButton();
-        // Refresh conversation list to pick up new/updated conversations
-        loadConversations();
+        // Logged-in history comes from Redis. Anonymous history is updated by the SSE meta event.
+        if (hasAccessToken()) {
+            loadConversations(true);
+        }
     }
 
     /* ================================================================
