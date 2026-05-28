@@ -8,6 +8,7 @@ import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -79,21 +80,25 @@ public class CustomerServiceController {
             m.put("id", c.getId());
             m.put("lastActiveAt", c.getLastActiveAt());
             m.put("createdAt", c.getCreatedAt());
-            // Extract first user message as title
-            String title = "新对话";
-            if (c.getMessages() != null && !c.getMessages().isEmpty()) {
+            String title = c.getTitle();
+            if (!StringUtils.hasText(title) && c.getMessages() != null && !c.getMessages().isEmpty()) {
                 for (Conversation.Message msg : c.getMessages()) {
                     if ("user".equals(msg.getRole())) {
                         title = msg.getContent();
-                        if (title.length() > 20) {
-                            title = title.substring(0, 20) + "...";
-                        }
                         break;
                     }
                 }
             }
+            if (!StringUtils.hasText(title)) {
+                title = "新对话";
+            }
+            if (title.length() > 20) {
+                title = title.substring(0, 20) + "...";
+            }
             m.put("title", title);
-            m.put("messageCount", c.getMessages() != null ? c.getMessages().size() : 0);
+            m.put("messageCount", c.getMessageCount() != null
+                    ? c.getMessageCount()
+                    : c.getMessages() != null ? c.getMessages().size() : 0);
             return m;
         }).collect(Collectors.toList());
         return ToolUtils.mapOf("success", true, "data", summaries);

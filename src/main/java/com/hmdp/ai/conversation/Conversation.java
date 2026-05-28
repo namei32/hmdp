@@ -16,6 +16,8 @@ public class Conversation {
     private String id;
     private Long userId;
     private List<Message> messages;
+    private String title;
+    private Integer messageCount;
     private String summary;
     private long createdAt;
     private long lastActiveAt;
@@ -37,6 +39,7 @@ public class Conversation {
                 .id(id)
                 .userId(userId)
                 .messages(new ArrayList<>())
+                .messageCount(0)
                 .createdAt(now)
                 .lastActiveAt(now)
                 .build();
@@ -45,6 +48,7 @@ public class Conversation {
     public void addMessage(Message msg) {
         if (messages == null) messages = new ArrayList<>();
         messages.add(msg);
+        messageCount = messages.size();
         lastActiveAt = System.currentTimeMillis();
     }
 }
