@@ -104,7 +104,8 @@ public class CustomerServiceController {
      */
     @GetMapping("/conversation/{id}")
     public Map<String, Object> getConversation(@PathVariable("id") String id) {
-        Conversation conv = conversationService.getConversation(id);
+        Long userId = UserHolder.getUser() != null ? UserHolder.getUser().getId() : null;
+        Conversation conv = conversationService.getConversationForUser(id, userId);
         if (conv == null) {
             return ToolUtils.mapOf("success", false, "error", "对话不存在");
         }
@@ -120,7 +121,7 @@ public class CustomerServiceController {
     @DeleteMapping("/conversation/{id}")
     public Map<String, Object> deleteConversation(@PathVariable("id") String id) {
         Long userId = UserHolder.getUser() != null ? UserHolder.getUser().getId() : null;
-        conversationService.deleteConversation(id, userId);
-        return ToolUtils.mapOf("success", true);
+        boolean deleted = conversationService.deleteConversation(id, userId);
+        return ToolUtils.mapOf("success", deleted);
     }
 }

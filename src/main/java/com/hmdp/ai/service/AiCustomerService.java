@@ -244,10 +244,11 @@ public class AiCustomerService {
 
     private Conversation getOrCreateConversation(String convId, Long userId) {
         if (StringUtils.hasText(convId)) {
-            Conversation existing = conversationService.getConversation(convId);
+            Conversation existing = conversationService.getConversationForUser(convId, userId);
             if (existing != null) {
                 return existing;
             }
+            log.debug("Conversation {} is not found or not accessible; creating a new one", convId);
         }
         return conversationService.createConversation(userId);
     }
