@@ -37,7 +37,7 @@ $env:HMDP_MCP_PROTOCOL = "SSE"
 
 ## Exposed Tools
 
-Tools are registered through `HmdpCustomerTools`, which delegates to the existing `ToolRegistry` and `McpTool` implementations.
+Tools are registered through `HmdpCustomerTools`, which delegates to the existing `ToolRegistry` and `BusinessTool` implementations. `BusinessTool` is an internal domain adapter; Spring AI adapts it into model tools and standard MCP server tools.
 
 Current tools:
 

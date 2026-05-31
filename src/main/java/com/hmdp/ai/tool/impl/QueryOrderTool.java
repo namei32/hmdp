@@ -1,6 +1,6 @@
 package com.hmdp.ai.tool.impl;
 
-import com.hmdp.ai.tool.McpTool;
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class QueryOrderTool implements McpTool {
+public class QueryOrderTool implements BusinessTool {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final Map<Integer, String> STATUS_MAP = ToolUtils.mapOf(

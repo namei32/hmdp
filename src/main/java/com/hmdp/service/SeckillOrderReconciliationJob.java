@@ -6,6 +6,7 @@ import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.messaging.KafkaTopics;
 import com.hmdp.messaging.MessageOutboxStatus;
+import com.hmdp.monitoring.HmdpMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,6 +32,7 @@ public class SeckillOrderReconciliationJob {
     private final MessageOutboxService messageOutboxService;
     private final IVoucherOrderService voucherOrderService;
     private final ISeckillVoucherService seckillVoucherService;
+    private final HmdpMetrics hmdpMetrics;
 
     @Scheduled(fixedDelayString = "${hmdp.seckill.reconciliation.fixed-delay:60000}")
     public void reconcile() {
@@ -39,6 +41,7 @@ public class SeckillOrderReconciliationJob {
             reconcilePendingOrders(report);
             reconcileStaleOutboxMessages(report);
             reconcileDatabaseOrdersToRedis(report);
+            recordMetrics(report);
             if (report.hasChanges()) {
                 log.warn("秒杀对账完成: {}", report);
             } else {
@@ -47,6 +50,14 @@ public class SeckillOrderReconciliationJob {
         } catch (Exception e) {
             log.error("秒杀对账任务执行失败", e);
         }
+    }
+
+    private void recordMetrics(ReconciliationReport report) {
+        hmdpMetrics.recordSeckillReconciliation("persisted_pending_repaired", report.persistedPendingRepaired);
+        hmdpMetrics.recordSeckillReconciliation("pending_compensated", report.pendingCompensated);
+        hmdpMetrics.recordSeckillReconciliation("pending_outbox_requeued", report.pendingOutboxRequeued);
+        hmdpMetrics.recordSeckillReconciliation("stale_outbox_requeued", report.staleOutboxRequeued);
+        hmdpMetrics.recordSeckillReconciliation("redis_order_set_repaired", report.redisOrderSetRepaired);
     }
 
     void reconcilePendingOrders(ReconciliationReport report) {

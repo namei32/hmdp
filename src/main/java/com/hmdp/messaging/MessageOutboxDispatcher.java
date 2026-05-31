@@ -4,6 +4,7 @@ import cn.hutool.json.JSONUtil;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
+import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.service.MessageOutboxService;
 import com.hmdp.service.SeckillOrderConsistencyService;
 import lombok.extern.slf4j.Slf4j;
@@ -22,14 +23,17 @@ public class MessageOutboxDispatcher {
     private final MessageOutboxService messageOutboxService;
     private final SeckillOrderConsistencyService seckillOrderConsistencyService;
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final HmdpMetrics hmdpMetrics;
 
     public MessageOutboxDispatcher(
             MessageOutboxService messageOutboxService,
             SeckillOrderConsistencyService seckillOrderConsistencyService,
-            KafkaTemplate<String, Object> kafkaTemplate) {
+            KafkaTemplate<String, Object> kafkaTemplate,
+            HmdpMetrics hmdpMetrics) {
         this.messageOutboxService = messageOutboxService;
         this.seckillOrderConsistencyService = seckillOrderConsistencyService;
         this.kafkaTemplate = kafkaTemplate;
+        this.hmdpMetrics = hmdpMetrics;
     }
 
     @Scheduled(fixedDelayString = "${hmdp.outbox.publish-fixed-delay:5000}")
@@ -46,6 +50,7 @@ public class MessageOutboxDispatcher {
             payload = deserializePayload(message.getTopic(), message.getPayload());
         } catch (RuntimeException e) {
             log.error("outbox message deserialize failed, id={}, topic={}", message.getId(), message.getTopic(), e);
+            hmdpMetrics.recordOutboxDeserializeFailed(message.getTopic());
             messageOutboxService.markFailed(message);
             return;
         }
@@ -55,12 +60,14 @@ public class MessageOutboxDispatcher {
             if (ex == null) {
                 messageOutboxService.markSent(message.getId());
                 markBusinessMessageSent(payload);
+                hmdpMetrics.recordOutboxSent(message.getTopic());
                 log.info("outbox message sent, id={}, topic={}, key={}",
                         message.getId(), message.getTopic(), message.getMessageKey());
                 return;
             }
             log.error("outbox message send failed, id={}, topic={}, key={}",
                     message.getId(), message.getTopic(), message.getMessageKey(), ex);
+            hmdpMetrics.recordOutboxFailed(message.getTopic());
             messageOutboxService.markFailed(message);
         });
     }

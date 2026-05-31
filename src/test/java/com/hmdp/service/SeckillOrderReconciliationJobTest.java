@@ -6,6 +6,7 @@ import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.messaging.KafkaTopics;
 import com.hmdp.messaging.MessageOutboxStatus;
+import com.hmdp.monitoring.HmdpMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,8 @@ class SeckillOrderReconciliationJobTest {
     private IVoucherOrderService voucherOrderService;
     @Mock
     private ISeckillVoucherService seckillVoucherService;
+    @Mock
+    private HmdpMetrics hmdpMetrics;
 
     @BeforeEach
     void setUp() {
@@ -42,7 +45,8 @@ class SeckillOrderReconciliationJobTest {
                 consistencyService,
                 messageOutboxService,
                 voucherOrderService,
-                seckillVoucherService);
+                seckillVoucherService,
+                hmdpMetrics);
     }
 
     @Test

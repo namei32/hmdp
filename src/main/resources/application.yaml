@@ -75,3 +75,16 @@ logging:
     com.hmdp: ${HMDP_LOG_LEVEL:info}
   charset:
     console: UTF-8
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name:hmdp}

@@ -1,8 +1,10 @@
 package com.hmdp.ai.service;
 
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolRegistry;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Map;
 
+@Slf4j
 @Component
 public class HmdpCustomerTools {
 
@@ -89,12 +92,22 @@ public class HmdpCustomerTools {
         return execute("get_help", new HashMap<>());
     }
 
-    private String execute(String toolName, Map<String, Object> args) {
-        ToolResult result = toolRegistry.get(toolName).execute(args);
-        if (result.isSuccess()) {
-            return result.getContent();
+    String execute(String toolName, Map<String, Object> args) {
+        BusinessTool tool = toolRegistry.get(toolName);
+        if (tool == null) {
+            log.warn("AI tool is not registered: {}", toolName);
+            return ToolJsonUtils.error(toolName, "工具未注册，请稍后再试");
         }
-        return ToolJsonUtils.error(toolName, result.getError());
+        try {
+            ToolResult result = tool.execute(args);
+            if (result.isSuccess()) {
+                return result.getContent();
+            }
+            return ToolJsonUtils.error(toolName, result.getError());
+        } catch (RuntimeException e) {
+            log.warn("AI tool execution failed: {}", toolName, e);
+            return ToolJsonUtils.error(toolName, "工具执行失败：" + e.getMessage());
+        }
     }
 
     private Map<String, Object> args(String key, Object value) {

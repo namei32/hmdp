@@ -1,7 +1,7 @@
 package com.hmdp.ai.tool.impl;
 
 import com.hmdp.ai.tool.ToolUtils;
-import com.hmdp.ai.tool.McpTool;
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class HelpTool implements McpTool {
+public class HelpTool implements BusinessTool {
 
     @Override
     public ToolDefinition getDefinition() {

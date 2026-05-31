@@ -12,7 +12,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ToolDefinition {
-    /** MCP tool name, unique identifier */
+    /** AI tool name, unique identifier */
     private String name;
     /** Human-readable description for the LLM */
     private String description;

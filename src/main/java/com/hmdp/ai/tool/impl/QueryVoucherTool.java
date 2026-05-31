@@ -1,6 +1,6 @@
 package com.hmdp.ai.tool.impl;
 
-import com.hmdp.ai.tool.McpTool;
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class QueryVoucherTool implements McpTool {
+public class QueryVoucherTool implements BusinessTool {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 

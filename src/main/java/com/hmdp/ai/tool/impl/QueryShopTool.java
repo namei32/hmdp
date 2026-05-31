@@ -1,7 +1,7 @@
 package com.hmdp.ai.tool.impl;
 
 import cn.hutool.core.util.StrUtil;
-import com.hmdp.ai.tool.McpTool;
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class QueryShopTool implements McpTool {
+public class QueryShopTool implements BusinessTool {
 
     private final IShopService shopService;
 

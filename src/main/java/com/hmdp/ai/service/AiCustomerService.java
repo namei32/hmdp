@@ -5,7 +5,9 @@ import com.hmdp.ai.conversation.Conversation;
 import com.hmdp.ai.conversation.ConversationService;
 import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.dto.UserDTO;
+import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.utils.UserHolder;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -65,17 +67,20 @@ public class AiCustomerService {
     private final ChatClient chatClient;
     private final AiConfig aiConfig;
     private final ConversationService conversationService;
+    private final HmdpMetrics hmdpMetrics;
 
     public AiCustomerService(
             ChatClient.Builder chatClientBuilder,
             HmdpCustomerTools hmdpCustomerTools,
             AiConfig aiConfig,
-            ConversationService conversationService) {
+            ConversationService conversationService,
+            HmdpMetrics hmdpMetrics) {
         this.chatClient = chatClientBuilder
                 .defaultTools(hmdpCustomerTools)
                 .build();
         this.aiConfig = aiConfig;
         this.conversationService = conversationService;
+        this.hmdpMetrics = hmdpMetrics;
     }
 
     /**
@@ -92,6 +97,7 @@ public class AiCustomerService {
             if (currentUser != null) {
                 UserHolder.saveUser(currentUser);
             }
+            Timer.Sample chatTimer = hmdpMetrics.startAiChat();
             Conversation conv = null;
             try {
                 Long userId = currentUser != null ? currentUser.getId() : null;
@@ -121,7 +127,9 @@ public class AiCustomerService {
                     sendSseEvent(emitter, "done", "complete");
                     completeEmitter(emitter);
                 }
+                hmdpMetrics.recordAiChatSuccess(chatTimer);
             } catch (Exception e) {
+                hmdpMetrics.recordAiChatError(chatTimer, e);
                 if (isClientDisconnected(e)) {
                     log.debug("AI stream client disconnected: {}", e.getMessage());
                     return;

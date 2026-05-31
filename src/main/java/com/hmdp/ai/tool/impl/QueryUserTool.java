@@ -1,7 +1,7 @@
 package com.hmdp.ai.tool.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import com.hmdp.ai.tool.McpTool;
+import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
@@ -18,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
-public class QueryUserTool implements McpTool {
+public class QueryUserTool implements BusinessTool {
 
     private final IUserService userService;
     private final IUserInfoService userInfoService;

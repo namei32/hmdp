@@ -4,6 +4,7 @@ import cn.hutool.json.JSONUtil;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
+import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.service.MessageOutboxService;
 import com.hmdp.service.SeckillOrderConsistencyService;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,13 +34,16 @@ class MessageOutboxDispatcherTest {
     private SeckillOrderConsistencyService seckillOrderConsistencyService;
     @Mock
     private KafkaTemplate<String, Object> kafkaTemplate;
+    @Mock
+    private HmdpMetrics hmdpMetrics;
 
     @BeforeEach
     void setUp() {
         dispatcher = new MessageOutboxDispatcher(
                 messageOutboxService,
                 seckillOrderConsistencyService,
-                kafkaTemplate);
+                kafkaTemplate,
+                hmdpMetrics);
     }
 
     @Test
@@ -65,6 +69,7 @@ class MessageOutboxDispatcherTest {
 
         verify(messageOutboxService).markSent(1L);
         verify(seckillOrderConsistencyService).markSent(10L);
+        verify(hmdpMetrics).recordOutboxSent(KafkaTopics.SECKILL_ORDER);
     }
 
     @Test
@@ -84,5 +89,6 @@ class MessageOutboxDispatcherTest {
         dispatcher.publishDueMessages();
 
         verify(messageOutboxService).markFailed(message);
+        verify(hmdpMetrics).recordOutboxFailed(KafkaTopics.BLOG_PUBLISHED);
     }
 }
