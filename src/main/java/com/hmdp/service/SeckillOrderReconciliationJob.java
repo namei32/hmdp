@@ -1,12 +1,14 @@
 package com.hmdp.service;
 
 import com.hmdp.config.SeckillReconciliationProperties;
+import com.hmdp.config.SchedulerProperties;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.messaging.KafkaTopics;
 import com.hmdp.messaging.MessageOutboxStatus;
 import com.hmdp.monitoring.HmdpMetrics;
+import com.xxl.job.core.handler.annotation.XxlJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,8 +35,22 @@ public class SeckillOrderReconciliationJob {
     private final IVoucherOrderService voucherOrderService;
     private final ISeckillVoucherService seckillVoucherService;
     private final HmdpMetrics hmdpMetrics;
+    private final SchedulerProperties schedulerProperties;
 
     @Scheduled(fixedDelayString = "${hmdp.seckill.reconciliation.fixed-delay:60000}")
+    public void reconcileByLocalScheduler() {
+        if (!schedulerProperties.isLocalEnabled()) {
+            log.debug("skip local seckill reconciliation scheduler because hmdp.scheduler.local-enabled=false");
+            return;
+        }
+        reconcile();
+    }
+
+    @XxlJob("seckillOrderReconciliationJob")
+    public void reconcileByXxlJob() {
+        reconcile();
+    }
+
     public void reconcile() {
         try {
             ReconciliationReport report = new ReconciliationReport();

@@ -4,9 +4,11 @@ import cn.hutool.json.JSONUtil;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
+import com.hmdp.config.SchedulerProperties;
 import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.service.MessageOutboxService;
 import com.hmdp.service.SeckillOrderConsistencyService;
+import com.xxl.job.core.handler.annotation.XxlJob;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,19 +26,35 @@ public class MessageOutboxDispatcher {
     private final SeckillOrderConsistencyService seckillOrderConsistencyService;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final HmdpMetrics hmdpMetrics;
+    private final SchedulerProperties schedulerProperties;
 
     public MessageOutboxDispatcher(
             MessageOutboxService messageOutboxService,
             SeckillOrderConsistencyService seckillOrderConsistencyService,
             KafkaTemplate<String, Object> kafkaTemplate,
-            HmdpMetrics hmdpMetrics) {
+            HmdpMetrics hmdpMetrics,
+            SchedulerProperties schedulerProperties) {
         this.messageOutboxService = messageOutboxService;
         this.seckillOrderConsistencyService = seckillOrderConsistencyService;
         this.kafkaTemplate = kafkaTemplate;
         this.hmdpMetrics = hmdpMetrics;
+        this.schedulerProperties = schedulerProperties;
     }
 
     @Scheduled(fixedDelayString = "${hmdp.outbox.publish-fixed-delay:5000}")
+    public void publishDueMessagesByLocalScheduler() {
+        if (!schedulerProperties.isLocalEnabled()) {
+            log.debug("skip local outbox scheduler because hmdp.scheduler.local-enabled=false");
+            return;
+        }
+        publishDueMessages();
+    }
+
+    @XxlJob("messageOutboxPublishJob")
+    public void publishDueMessagesByXxlJob() {
+        publishDueMessages();
+    }
+
     public void publishDueMessages() {
         List<MessageOutbox> messages = messageOutboxService.claimDueMessages(DEFAULT_BATCH_SIZE);
         for (MessageOutbox message : messages) {

@@ -46,6 +46,8 @@ mybatis-plus:
   type-aliases-package: com.hmdp.entity
 
 hmdp:
+  scheduler:
+    local-enabled: ${HMDP_LOCAL_SCHEDULER_ENABLED:true}
   jwt:
     secret: ${HMDP_JWT_SECRET:hmdp-dev-jwt-secret-change-me-please-at-least-32-bytes}
     issuer: ${HMDP_JWT_ISSUER:hmdp}
@@ -69,6 +71,20 @@ hmdp:
     enabled: ${HMDP_AI_ENABLED:true}
     context-max-messages: ${HMDP_AI_CONTEXT_MAX_MESSAGES:20}
     conversation-ttl: ${HMDP_AI_CONVERSATION_TTL:1800}
+
+xxl:
+  job:
+    enabled: ${HMDP_XXL_JOB_ENABLED:false}
+    admin:
+      addresses: ${HMDP_XXL_JOB_ADMIN_ADDRESSES:http://127.0.0.1:8080/xxl-job-admin}
+    access-token: ${HMDP_XXL_JOB_ACCESS_TOKEN:}
+    executor:
+      app-name: ${HMDP_XXL_JOB_EXECUTOR_APP_NAME:hmdp-job-executor}
+      address: ${HMDP_XXL_JOB_EXECUTOR_ADDRESS:}
+      ip: ${HMDP_XXL_JOB_EXECUTOR_IP:}
+      port: ${HMDP_XXL_JOB_EXECUTOR_PORT:9999}
+      log-path: ${HMDP_XXL_JOB_LOG_PATH:./logs/xxl-job}
+      log-retention-days: ${HMDP_XXL_JOB_LOG_RETENTION_DAYS:30}
 
 logging:
   level:

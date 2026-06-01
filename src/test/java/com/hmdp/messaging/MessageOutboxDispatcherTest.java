@@ -4,6 +4,7 @@ import cn.hutool.json.JSONUtil;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
+import com.hmdp.config.SchedulerProperties;
 import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.service.MessageOutboxService;
 import com.hmdp.service.SeckillOrderConsistencyService;
@@ -20,6 +21,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,14 +38,17 @@ class MessageOutboxDispatcherTest {
     private KafkaTemplate<String, Object> kafkaTemplate;
     @Mock
     private HmdpMetrics hmdpMetrics;
+    private SchedulerProperties schedulerProperties;
 
     @BeforeEach
     void setUp() {
+        schedulerProperties = new SchedulerProperties();
         dispatcher = new MessageOutboxDispatcher(
                 messageOutboxService,
                 seckillOrderConsistencyService,
                 kafkaTemplate,
-                hmdpMetrics);
+                hmdpMetrics,
+                schedulerProperties);
     }
 
     @Test
@@ -90,5 +95,14 @@ class MessageOutboxDispatcherTest {
 
         verify(messageOutboxService).markFailed(message);
         verify(hmdpMetrics).recordOutboxFailed(KafkaTopics.BLOG_PUBLISHED);
+    }
+
+    @Test
+    void publishDueMessagesByLocalScheduler_shouldSkipWhenLocalSchedulerDisabled() {
+        schedulerProperties.setLocalEnabled(false);
+
+        dispatcher.publishDueMessagesByLocalScheduler();
+
+        verify(messageOutboxService, never()).claimDueMessages(100);
     }
 }

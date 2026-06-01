@@ -1,6 +1,7 @@
 package com.hmdp.service;
 
 import com.hmdp.config.SeckillReconciliationProperties;
+import com.hmdp.config.SchedulerProperties;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.VoucherOrder;
@@ -25,6 +26,7 @@ class SeckillOrderReconciliationJobTest {
 
     private SeckillOrderReconciliationJob reconciliationJob;
     private SeckillReconciliationProperties properties;
+    private SchedulerProperties schedulerProperties;
 
     @Mock
     private SeckillOrderConsistencyService consistencyService;
@@ -40,13 +42,24 @@ class SeckillOrderReconciliationJobTest {
     @BeforeEach
     void setUp() {
         properties = new SeckillReconciliationProperties();
+        schedulerProperties = new SchedulerProperties();
         reconciliationJob = new SeckillOrderReconciliationJob(
                 properties,
                 consistencyService,
                 messageOutboxService,
                 voucherOrderService,
                 seckillVoucherService,
-                hmdpMetrics);
+                hmdpMetrics,
+                schedulerProperties);
+    }
+
+    @Test
+    void reconcileByLocalSchedulerShouldSkipWhenLocalSchedulerDisabled() {
+        schedulerProperties.setLocalEnabled(false);
+
+        reconciliationJob.reconcileByLocalScheduler();
+
+        verify(consistencyService, never()).scanStalePendingOrders(600L, 1000, 500);
     }
 
     @Test

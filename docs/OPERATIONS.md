@@ -60,6 +60,30 @@ $env:HMDP_MCP_ENABLED = "true"
 http://localhost:8081/mcp
 ```
 
+## XXL-JOB
+
+XXL-JOB 默认关闭，本地开发仍使用 Spring `@Scheduled`。
+
+启用 XXL-JOB 执行器：
+
+```powershell
+$env:HMDP_XXL_JOB_ENABLED = "true"
+$env:HMDP_XXL_JOB_ADMIN_ADDRESSES = "http://127.0.0.1:8080/xxl-job-admin"
+```
+
+由 XXL-JOB 接管调度时，建议关闭本地调度：
+
+```powershell
+$env:HMDP_LOCAL_SCHEDULER_ENABLED = "false"
+```
+
+已暴露的 JobHandler：
+
+- `messageOutboxPublishJob`
+- `seckillOrderReconciliationJob`
+
+详细说明见 [xxl-job.md](xxl-job.md)。
+
 ## 测试
 
 运行全量测试：
