@@ -40,3 +40,8 @@ src/main/resources/application-*.local.yaml
 .claude/
 .playwright-mcp/
 *.vsix
+
+### Bundled local Nginx runtime ###
+nginx-1.18.0/logs/
+nginx-1.18.0/temp/
+nginx-1.18.0/html/hmdp/.git/

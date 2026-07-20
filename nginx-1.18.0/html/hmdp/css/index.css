@@ -1,0 +1,189 @@
+/*搜索框*/
+html,
+body {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    background-color: #eee;
+}
+body {
+    padding-bottom: 58px;
+}
+#app {
+    min-height: 100vh;
+    overflow: visible;
+    position: relative;
+    background-color: #eee;
+}
+.search-bar{
+    background-color: #ff6633;
+    color: white;
+    display: flex;
+    justify-content: space-around;
+    height: 52px;
+    align-items: center;
+    padding: 0 8px;
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+    z-index: 9;
+}
+.header-icon{
+    /*width: 2%;*/
+    font-size: 14px;
+}
+.search-input{
+    width: 70%;
+}
+.type-list {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 0;
+    padding: 12px 6px 10px;
+    background-color: #fff;
+    box-sizing: border-box;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+.type-box{
+    min-width: 0;
+    text-align: center;
+}
+.type-view {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 4px;
+}
+.type-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.type-text{
+    color: #111;
+    font-size: 10px;
+    line-height: 14px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ai-service-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 10px 6px;
+    padding: 12px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #ff6633, #ff8b5c);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(255, 102, 51, 0.22);
+    cursor: pointer;
+}
+.ai-service-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+}
+.ai-service-main {
+    flex: 1;
+    min-width: 0;
+}
+.ai-service-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 20px;
+}
+.ai-service-desc {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 16px;
+    color: rgba(255, 255, 255, 0.86);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ai-service-action {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/*达人探店列表*/
+.blog-list {
+    background-color: #eee;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    min-height: 300px;
+    height: auto;
+    align-content: flex-start;
+    overflow: visible;
+    padding: 0 6px 12px;
+    box-sizing: border-box;
+}
+.foot {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58px;
+    background-color: #fff;
+    z-index: 10;
+}
+.blog-box{
+    width: 48%;
+    background-color: #fff;
+    margin: 5px 0;
+    box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
+    border-radius: 3px;
+}
+.blog-img img{
+    width: 100%;
+    border-radius: 3px;
+}
+.blog-title {
+    padding: 2px 10px;
+    height: 36px;
+    width: 92%;
+    overflow: hidden;
+}
+.blog-foot {
+    display: flex;
+    justify-content: space-between;
+    margin: 10px 0 5px 0;
+    padding: 0 10px;
+}
+.blog-user-icon {
+    width: 10%;
+    margin-right: 3px;
+}
+.blog-user-name {
+    width: 65%;
+    overflow: hidden;
+}
+.blog-user-icon img{
+    width: 100%;
+}
+.blog-liked {
+    width: 25%;
+    display: flex;
+    justify-content: flex-end;
+}
+.blog-liked img{
+    width: 30%;
+    height: 75%;
+    margin-right: 2px;
+}
