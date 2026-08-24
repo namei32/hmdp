@@ -4,7 +4,6 @@ import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.service.IVoucherOrderService;
 import com.hmdp.utils.UserHolder;
@@ -21,7 +20,7 @@ import java.util.Map;
 public class QueryOrderTool implements BusinessTool {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final Map<Integer, String> STATUS_MAP = ToolUtils.mapOf(
+    private static final Map<Integer, String> STATUS_MAP = Map.of(
             1, "未支付", 2, "已支付", 3, "已核销", 4, "已取消", 5, "退款中", 6, "已退款"
     );
 
@@ -35,12 +34,12 @@ public class QueryOrderTool implements BusinessTool {
     public ToolDefinition getDefinition() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("properties", ToolUtils.mapOf(
-                "action", ToolUtils.mapOf("type", "string", "description", "操作类型: list_my_orders | order_detail"),
-                "orderId", ToolUtils.mapOf("type", "integer", "description", "订单ID (action=order_detail 时必填)"),
-                "statusFilter", ToolUtils.mapOf("type", "integer", "description", "按状态筛选: 1=未支付 2=已支付 3=已核销 4=已取消 (action=list_my_orders 时可选)")
+        schema.put("properties", Map.of(
+                "action", Map.of("type", "string", "description", "操作类型: list_my_orders | order_detail"),
+                "orderId", Map.of("type", "integer", "description", "订单ID (action=order_detail 时必填)"),
+                "statusFilter", Map.of("type", "integer", "description", "按状态筛选: 1=未支付 2=已支付 3=已核销 4=已取消 (action=list_my_orders 时可选)")
         ));
-        schema.put("required", ToolUtils.listOf("action"));
+        schema.put("required", List.of("action"));
 
         return ToolDefinition.builder()
                 .name("query_order")

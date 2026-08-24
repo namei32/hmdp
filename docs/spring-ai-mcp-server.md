@@ -18,8 +18,8 @@ This keeps local development behavior unchanged and avoids exposing MCP endpoint
 
 Set the environment variable before starting the application:
 
-```powershell
-$env:HMDP_MCP_ENABLED = "true"
+```bash
+export HMDP_MCP_ENABLED=true
 ```
 
 The default transport is Streamable HTTP:
@@ -31,8 +31,8 @@ spring.ai.mcp.server.streamable-http.mcp-endpoint: /mcp
 
 You can override it with:
 
-```powershell
-$env:HMDP_MCP_PROTOCOL = "SSE"
+```bash
+export HMDP_MCP_PROTOCOL=SSE
 ```
 
 ## Exposed Tools
@@ -82,8 +82,8 @@ tools/call name=query_shop
 
 Start the app with MCP enabled:
 
-```powershell
-$env:HMDP_MCP_ENABLED = "true"
+```bash
+export HMDP_MCP_ENABLED=true
 ```
 
 Then use MCP Inspector or another MCP client to connect to:

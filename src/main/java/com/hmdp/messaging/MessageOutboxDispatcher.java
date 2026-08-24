@@ -1,6 +1,7 @@
 package com.hmdp.messaging;
 
 import cn.hutool.json.JSONUtil;
+import com.hmdp.canal.DatabaseChangeNotification;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
@@ -94,6 +95,7 @@ public class MessageOutboxDispatcher {
         return switch (topic) {
             case KafkaTopics.BLOG_PUBLISHED -> JSONUtil.toBean(payload, BlogPublishedEvent.class);
             case KafkaTopics.SECKILL_ORDER -> JSONUtil.toBean(payload, VoucherOrder.class);
+            case KafkaTopics.DB_CHANGE -> JSONUtil.toBean(payload, DatabaseChangeNotification.class);
             default -> throw new IllegalArgumentException("unsupported outbox topic: " + topic);
         };
     }

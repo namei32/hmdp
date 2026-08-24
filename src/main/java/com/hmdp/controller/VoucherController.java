@@ -2,9 +2,15 @@ package com.hmdp.controller;
 
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Voucher;
+import com.hmdp.ratelimit.annotation.NoRepeatSubmit;
 import com.hmdp.service.IShopService;
 import com.hmdp.service.IVoucherService;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * <p>
@@ -32,6 +38,7 @@ public class VoucherController {
      * @return 优惠券id
      */
     @PostMapping
+    @NoRepeatSubmit(key = "'voucher:create:' + #voucher.shopId + ':' + #voucher.title", message = "请勿重复提交优惠券")
     public Result addVoucher(@RequestBody Voucher voucher) {
         Long shopId = voucher.getShopId();
         if (shopId == null) {
@@ -53,6 +60,7 @@ public class VoucherController {
      * @return 优惠券id
      */
     @PostMapping("seckill")
+    @NoRepeatSubmit(key = "'voucher:seckill:create:' + #voucher.shopId + ':' + #voucher.title", message = "请勿重复提交秒杀券")
     public Result addSeckillVoucher(@RequestBody Voucher voucher) {
         Long shopId = voucher.getShopId();
         if (shopId == null) {

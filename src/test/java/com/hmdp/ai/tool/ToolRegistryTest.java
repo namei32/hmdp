@@ -21,10 +21,6 @@ class ToolRegistryTest {
         registry.init();
 
         assertThat(registry.get("query_shop")).isSameAs(tool);
-        assertThat(registry.listAll()).containsExactly(tool);
-        assertThat(registry.listDefinitions())
-                .extracting(ToolDefinition::getName)
-                .containsExactly("query_shop");
     }
 
     @Test
@@ -35,7 +31,7 @@ class ToolRegistryTest {
         registry.register(new FakeTool(null));
         registry.register(new FakeTool(ToolDefinition.builder().name(" ").build()));
 
-        assertThat(registry.listAll()).isEmpty();
+        assertThat(registry.get("query_shop")).isNull();
     }
 
     private static class FakeTool implements BusinessTool {

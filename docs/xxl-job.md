@@ -32,15 +32,15 @@ xxl:
 
 启动 XXL-JOB Admin 后，设置：
 
-```powershell
-$env:HMDP_XXL_JOB_ENABLED = "true"
-$env:HMDP_XXL_JOB_ADMIN_ADDRESSES = "http://127.0.0.1:8080/xxl-job-admin"
+```bash
+export HMDP_XXL_JOB_ENABLED=true
+export HMDP_XXL_JOB_ADMIN_ADDRESSES='http://127.0.0.1:8080/xxl-job-admin'
 ```
 
 多实例部署并由 XXL-JOB 接管调度时，建议关闭本地 `@Scheduled`，避免同一任务被本地调度和 XXL-JOB 同时触发：
 
-```powershell
-$env:HMDP_LOCAL_SCHEDULER_ENABLED = "false"
+```bash
+export HMDP_LOCAL_SCHEDULER_ENABLED=false
 ```
 
 ## 已暴露 JobHandler

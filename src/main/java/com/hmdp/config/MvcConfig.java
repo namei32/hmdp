@@ -19,14 +19,6 @@ public class MvcConfig implements WebMvcConfigurer {
             "/error"
     };
 
-    private static final String[] STATIC_EXCLUDES = {
-            "/",
-            "/index.html",
-            "/customer-service.html",
-            "/css/**",
-            "/js/**"
-    };
-
     private static final String[] LOGIN_EXCLUDES = {
             "/shop/**",
             "/shop-type/**",
@@ -58,18 +50,15 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(jwtAuthenticationInterceptor)
                 .excludePathPatterns("/user/code", "/user/login")
                 .excludePathPatterns(SWAGGER_EXCLUDES)
-                .excludePathPatterns(STATIC_EXCLUDES)
                 .order(0);
 
         registry.addInterceptor(rateLimitInterceptor)
                 .excludePathPatterns(SWAGGER_EXCLUDES)
-                .excludePathPatterns(STATIC_EXCLUDES)
                 .order(1);
 
         registry.addInterceptor(new LoginInterceptor())
                 .excludePathPatterns(LOGIN_EXCLUDES)
                 .excludePathPatterns(SWAGGER_EXCLUDES)
-                .excludePathPatterns(STATIC_EXCLUDES)
                 .order(2);
     }
 }

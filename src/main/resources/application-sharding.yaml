@@ -1,0 +1,7 @@
+# Activate with HMDP_PROFILE=dev,sharding and mvn -Psharding spring-boot:run.
+# The normal dev profile stays single-database so local development does not require physical shards.
+# The JDBC driver reads sharding-jdbc.yaml directly, including its environment placeholders.
+spring:
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:sharding-jdbc.yaml?placeholder-type=environment

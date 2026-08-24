@@ -3,7 +3,6 @@ package com.hmdp.ai.service;
 import com.hmdp.ai.config.AiConfig;
 import com.hmdp.ai.conversation.Conversation;
 import com.hmdp.ai.conversation.ConversationService;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.utils.UserHolder;
@@ -18,6 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -110,7 +110,7 @@ public class AiCustomerService {
                         .build());
                 conversationService.saveConversation(conv);
                 if (clientConnected.get()) {
-                    sendSseEvent(emitter, "meta", ToolUtils.mapOf("conversationId", conv.getId()));
+                    sendSseEvent(emitter, "meta", Map.of("conversationId", conv.getId()));
                 }
 
                 String assistantContent = streamSpringAi(conv, emitter, clientConnected);
@@ -136,7 +136,7 @@ public class AiCustomerService {
                 }
                 log.error("Spring AI chat handling error", e);
                 if (clientConnected.get()) {
-                    sendSseEvent(emitter, "error", ToolUtils.mapOf("message", normalizeErrorMessage(e)));
+                    sendSseEvent(emitter, "error", Map.of("message", normalizeErrorMessage(e)));
                     completeEmitter(emitter);
                 }
             } finally {
@@ -163,7 +163,7 @@ public class AiCustomerService {
                         return;
                     }
                     assistantBuffer.append(chunk);
-                    if (!sendSseEvent(emitter, "text", ToolUtils.mapOf("content", chunk))) {
+                    if (!sendSseEvent(emitter, "text", Map.of("content", chunk))) {
                         clientConnected.set(false);
                         throw new ClientDisconnectedException();
                     }
@@ -172,7 +172,7 @@ public class AiCustomerService {
 
         String content = assistantBuffer.toString();
         if (!StringUtils.hasText(content)) {
-            if (!sendSseEvent(emitter, "text", ToolUtils.mapOf("content", EMPTY_AI_RESPONSE))) {
+            if (!sendSseEvent(emitter, "text", Map.of("content", EMPTY_AI_RESPONSE))) {
                 throw new ClientDisconnectedException();
             }
             return EMPTY_AI_RESPONSE;

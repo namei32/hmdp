@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.PostConstruct;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,15 +41,4 @@ public class ToolRegistry {
         return tools.get(name);
     }
 
-    public List<BusinessTool> listAll() {
-        return new ArrayList<>(tools.values());
-    }
-
-    public List<ToolDefinition> listDefinitions() {
-        List<ToolDefinition> defs = new ArrayList<>();
-        for (BusinessTool tool : tools.values()) {
-            defs.add(tool.getDefinition());
-        }
-        return defs;
-    }
 }

@@ -65,6 +65,22 @@ public class KafkaConfig {
     }
 
     @Bean
+    public NewTopic databaseChangeTopic() {
+        return TopicBuilder.name(KafkaTopics.DB_CHANGE)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic databaseChangeDltTopic() {
+        return TopicBuilder.name(KafkaTopics.DB_CHANGE_DLT)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
     public DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> kafkaTemplate) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 kafkaTemplate,

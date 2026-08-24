@@ -1,6 +1,7 @@
 package com.hmdp.messaging;
 
 import cn.hutool.json.JSONUtil;
+import com.hmdp.canal.DatabaseChangeNotification;
 import com.hmdp.entity.MessageOutbox;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.event.BlogPublishedEvent;
@@ -17,6 +18,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -95,6 +97,36 @@ class MessageOutboxDispatcherTest {
 
         verify(messageOutboxService).markFailed(message);
         verify(hmdpMetrics).recordOutboxFailed(KafkaTopics.BLOG_PUBLISHED);
+    }
+
+    @Test
+    void publishDueMessages_shouldDeserializeAndSendDatabaseChangeNotification() {
+        DatabaseChangeNotification notification = new DatabaseChangeNotification(
+                "tb_voucher",
+                "UPDATE",
+                12L,
+                3L,
+                true,
+                Map.of("id", "12"),
+                Map.of("id", "12", "shop_id", "3"),
+                123L
+        );
+        MessageOutbox message = new MessageOutbox()
+                .setId(2L)
+                .setTopic(KafkaTopics.DB_CHANGE)
+                .setMessageKey("tb_voucher:12")
+                .setPayload(JSONUtil.toJsonStr(notification));
+
+        CompletableFuture<SendResult<String, Object>> sendFuture = new CompletableFuture<>();
+        sendFuture.complete(null);
+        when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(message));
+        when(kafkaTemplate.send(eq(KafkaTopics.DB_CHANGE), eq("tb_voucher:12"), any(DatabaseChangeNotification.class)))
+                .thenReturn(sendFuture);
+
+        dispatcher.publishDueMessages();
+
+        verify(messageOutboxService).markSent(2L);
+        verify(hmdpMetrics).recordOutboxSent(KafkaTopics.DB_CHANGE);
     }
 
     @Test

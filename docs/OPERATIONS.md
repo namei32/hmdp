@@ -44,14 +44,14 @@ hmdp.ai.chat.duration{result="error",exception="..."}
 
 AI 客服默认开启，依赖：
 
-```powershell
-$env:AI_API_KEY = "你的模型服务密钥"
+```bash
+export AI_API_KEY='your-ai-api-key'
 ```
 
 MCP Server 默认关闭。需要本地调试时再开启：
 
-```powershell
-$env:HMDP_MCP_ENABLED = "true"
+```bash
+export HMDP_MCP_ENABLED=true
 ```
 
 默认 MCP 地址：
@@ -66,15 +66,15 @@ XXL-JOB 默认关闭，本地开发仍使用 Spring `@Scheduled`。
 
 启用 XXL-JOB 执行器：
 
-```powershell
-$env:HMDP_XXL_JOB_ENABLED = "true"
-$env:HMDP_XXL_JOB_ADMIN_ADDRESSES = "http://127.0.0.1:8080/xxl-job-admin"
+```bash
+export HMDP_XXL_JOB_ENABLED=true
+export HMDP_XXL_JOB_ADMIN_ADDRESSES='http://127.0.0.1:8080/xxl-job-admin'
 ```
 
 由 XXL-JOB 接管调度时，建议关闭本地调度：
 
-```powershell
-$env:HMDP_LOCAL_SCHEDULER_ENABLED = "false"
+```bash
+export HMDP_LOCAL_SCHEDULER_ENABLED=false
 ```
 
 已暴露的 JobHandler：
@@ -88,8 +88,8 @@ $env:HMDP_LOCAL_SCHEDULER_ENABLED = "false"
 
 运行全量测试：
 
-```powershell
+```bash
 mvn test
 ```
 
-如果当前终端没有 Maven，可以使用本机 Maven Wrapper 缓存中的 `mvn.cmd`，或把 Maven 加入 PATH。
+请确保 Maven 已加入 `PATH`。

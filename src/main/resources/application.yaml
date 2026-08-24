@@ -57,6 +57,16 @@ hmdp:
     image-dir: ${HMDP_IMAGE_UPLOAD_DIR:./data/hmdp/imgs}
   outbox:
     publish-fixed-delay: ${HMDP_OUTBOX_PUBLISH_FIXED_DELAY:5000}
+  canal:
+    enabled: ${HMDP_CANAL_ENABLED:false}
+    host: ${HMDP_CANAL_HOST:127.0.0.1}
+    port: ${HMDP_CANAL_PORT:11111}
+    destination: ${HMDP_CANAL_DESTINATION:example}
+    username: ${HMDP_CANAL_USERNAME:}
+    password: ${HMDP_CANAL_PASSWORD:}
+    filter: ${HMDP_CANAL_FILTER:hmdp\\.tb_(shop|voucher)}
+    batch-size: ${HMDP_CANAL_BATCH_SIZE:100}
+    reconnect-delay-millis: ${HMDP_CANAL_RECONNECT_DELAY_MILLIS:5000}
   seckill:
     reconciliation:
       enabled: ${HMDP_SECKILL_RECONCILIATION_ENABLED:true}

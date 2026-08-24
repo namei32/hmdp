@@ -3,13 +3,18 @@ package com.hmdp.ai.controller;
 import com.hmdp.ai.conversation.Conversation;
 import com.hmdp.ai.conversation.ConversationService;
 import com.hmdp.ai.service.AiCustomerService;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.utils.UserHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.util.StringUtils;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -45,7 +50,7 @@ public class CustomerServiceController {
         if (message == null || message.trim().isEmpty()) {
             SseEmitter errEmitter = new SseEmitter(3000L);
             try {
-                errEmitter.send(SseEmitter.event().name("error").data(ToolUtils.mapOf("message", "消息不能为空")));
+                errEmitter.send(SseEmitter.event().name("error").data(Map.of("message", "消息不能为空")));
                 errEmitter.complete();
             } catch (IOException e) {
                 errEmitter.completeWithError(e);
@@ -71,7 +76,7 @@ public class CustomerServiceController {
     public Map<String, Object> getConversations() {
         Long userId = UserHolder.getUser() != null ? UserHolder.getUser().getId() : null;
         if (userId == null) {
-            return ToolUtils.mapOf("success", true, "data", ToolUtils.listOf());
+            return Map.of("success", true, "data", List.of());
         }
         List<Conversation> convs = conversationService.getUserConversations(userId);
         // Return lightweight summaries
@@ -101,7 +106,7 @@ public class CustomerServiceController {
                     : c.getMessages() != null ? c.getMessages().size() : 0);
             return m;
         }).collect(Collectors.toList());
-        return ToolUtils.mapOf("success", true, "data", summaries);
+        return Map.of("success", true, "data", summaries);
     }
 
     /**
@@ -112,7 +117,7 @@ public class CustomerServiceController {
         Long userId = UserHolder.getUser() != null ? UserHolder.getUser().getId() : null;
         Conversation conv = conversationService.getConversationForUser(id, userId);
         if (conv == null) {
-            return ToolUtils.mapOf("success", false, "error", "对话不存在");
+            return Map.of("success", false, "error", "对话不存在");
         }
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
@@ -127,6 +132,6 @@ public class CustomerServiceController {
     public Map<String, Object> deleteConversation(@PathVariable("id") String id) {
         Long userId = UserHolder.getUser() != null ? UserHolder.getUser().getId() : null;
         boolean deleted = conversationService.deleteConversation(id, userId);
-        return ToolUtils.mapOf("success", deleted);
+        return Map.of("success", deleted);
     }
 }

@@ -4,7 +4,6 @@ import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.Voucher;
 import com.hmdp.service.ISeckillVoucherService;
@@ -35,12 +34,12 @@ public class QueryVoucherTool implements BusinessTool {
     public ToolDefinition getDefinition() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("properties", ToolUtils.mapOf(
-                "action", ToolUtils.mapOf("type", "string", "description", "操作类型: list_by_shop | detail"),
-                "shopId", ToolUtils.mapOf("type", "integer", "description", "店铺ID (action=list_by_shop 时必填)"),
-                "voucherId", ToolUtils.mapOf("type", "integer", "description", "优惠券ID (action=detail 时必填)")
+        schema.put("properties", Map.of(
+                "action", Map.of("type", "string", "description", "操作类型: list_by_shop | detail"),
+                "shopId", Map.of("type", "integer", "description", "店铺ID (action=list_by_shop 时必填)"),
+                "voucherId", Map.of("type", "integer", "description", "优惠券ID (action=detail 时必填)")
         ));
-        schema.put("required", ToolUtils.listOf("action"));
+        schema.put("required", List.of("action"));
 
         return ToolDefinition.builder()
                 .name("query_voucher")

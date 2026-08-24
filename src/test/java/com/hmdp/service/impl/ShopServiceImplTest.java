@@ -78,7 +78,7 @@ class ShopServiceImplTest {
         shop.setId(1L);
         when(bloomFilter.contains(1L)).thenReturn(true);
         when(shopLocalCache.getIfPresent(1L)).thenReturn(null);
-        when(cacheClient.queryWithPassThrough(
+        when(cacheClient.queryWithMutex(
                 eq(RedisConstants.CACHE_SHOP_KEY),
                 eq(1L),
                 eq(Shop.class),

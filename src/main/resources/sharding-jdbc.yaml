@@ -1,0 +1,60 @@
+# Loaded by ShardingSphereDriver rather than Spring Boot. Dynamic values therefore use
+# ShardingSphere's $${ENV_NAME::default} syntax (enabled by placeholder-type=environment).
+databaseName: hmdp_sharding
+
+dataSources:
+  # All existing HMDP tables remain on the original database while coupon templates are sharded.
+  hmdp:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: $${HMDP_DB_DRIVER::com.mysql.cj.jdbc.Driver}
+    jdbcUrl: $${HMDP_DB_URL::jdbc:mysql://127.0.0.1:3306/hmdp?useSSL=false&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf8&allowPublicKeyRetrieval=true}
+    username: $${HMDP_DB_USERNAME::root}
+    password: $${HMDP_DB_PASSWORD::}
+  ds0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: $${HMDP_SHARDING_DS0_DRIVER::com.mysql.cj.jdbc.Driver}
+    jdbcUrl: $${HMDP_SHARDING_DS0_URL::jdbc:mysql://127.0.0.1:3306/hmdp_0?useSSL=false&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf8&allowPublicKeyRetrieval=true}
+    username: $${HMDP_SHARDING_DS0_USERNAME::root}
+    password: $${HMDP_SHARDING_DS0_PASSWORD::}
+  ds1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: $${HMDP_SHARDING_DS1_DRIVER::com.mysql.cj.jdbc.Driver}
+    jdbcUrl: $${HMDP_SHARDING_DS1_URL::jdbc:mysql://127.0.0.1:3306/hmdp_1?useSSL=false&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf8&allowPublicKeyRetrieval=true}
+    username: $${HMDP_SHARDING_DS1_USERNAME::root}
+    password: $${HMDP_SHARDING_DS1_PASSWORD::}
+
+rules:
+  - !SINGLE
+    tables:
+      - hmdp.*
+    defaultDataSource: hmdp
+  - !SHARDING
+    tables:
+      tb_coupon_template:
+        actualDataNodes: ds$->{0..1}.tb_coupon_template_$->{0..3}
+        databaseStrategy:
+          standard:
+            shardingColumn: merchant_id
+            shardingAlgorithmName: coupon_template_database
+        tableStrategy:
+          standard:
+            shardingColumn: merchant_id
+            shardingAlgorithmName: coupon_template_table
+    shardingAlgorithms:
+      # Use distinct bit windows of the same mixed hash. This prevents the db/table
+      # modulo correlation that would otherwise leave half of the 2 x 4 shards idle.
+      coupon_template_database:
+        type: CLASS_BASED
+        props:
+          strategy: STANDARD
+          algorithmClassName: com.hmdp.sharding.CouponTemplateShardingAlgorithm
+          hash-shift: 0
+      coupon_template_table:
+        type: CLASS_BASED
+        props:
+          strategy: STANDARD
+          algorithmClassName: com.hmdp.sharding.CouponTemplateShardingAlgorithm
+          hash-shift: 1
+
+props:
+  sql-show: $${HMDP_SHARDING_SQL_SHOW::false}

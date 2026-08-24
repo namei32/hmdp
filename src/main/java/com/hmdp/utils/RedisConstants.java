@@ -10,6 +10,9 @@ public final class RedisConstants {
 
     public static final Long CACHE_SHOP_TTL = 30L;
     public static final String CACHE_SHOP_KEY = "cache:shop:";
+    /** 缓存重建锁前缀，实际键会继续拼接业务缓存键。 */
+    public static final String LOCK_CACHE_REBUILD_KEY = "lock:cache:rebuild:";
+    public static final Long CACHE_REBUILD_LOCK_TTL = 10L;
     public static final Long LOCAL_SHOP_CACHE_TTL = 10L;
     public static final long LOCAL_SHOP_CACHE_MAX_SIZE = 10_000L;
 
@@ -21,9 +24,6 @@ public final class RedisConstants {
     public static final String CACHE_SHOP_TYPE_KEY = "cache:shop:types";
     public static final Long CACHE_SHOP_TYPE_TTL = 30L;
 
-    public static final String LOCK_SHOP_KEY = "lock:shop:";
-    public static final Long LOCK_SHOP_TTL = 10L;
-    public static final String LOCK_CACHE_REBUILD_KEY = "lock:cache:rebuild:";
     public static final String SHOP_ID_BLOOM_FILTER_KEY = "shopId";
 
     public static final String SECKILL_STOCK_KEY = "seckill:stock:";

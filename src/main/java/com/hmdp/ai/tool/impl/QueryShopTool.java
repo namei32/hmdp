@@ -5,7 +5,6 @@ import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
-import com.hmdp.ai.tool.ToolUtils;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmdp.entity.Shop;
 import com.hmdp.service.IShopService;
@@ -30,17 +29,17 @@ public class QueryShopTool implements BusinessTool {
     public ToolDefinition getDefinition() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("properties", ToolUtils.mapOf(
-                "action", ToolUtils.mapOf("type", "string", "description", "操作类型: query_by_id | query_by_name | query_by_type | query_nearby"),
-                "shopId", ToolUtils.mapOf("type", "integer", "description", "商户ID (action=query_by_id 时必填)"),
-                "name", ToolUtils.mapOf("type", "string", "description", "商户名称关键字 (action=query_by_name 时必填)"),
-                "typeId", ToolUtils.mapOf("type", "integer", "description", "商户类型ID (action=query_by_type 时必填)"),
-                "x", ToolUtils.mapOf("type", "number", "description", "用户经度 (action=query_nearby 时必填)"),
-                "y", ToolUtils.mapOf("type", "number", "description", "用户纬度 (action=query_nearby 时必填)"),
-                "current", ToolUtils.mapOf("type", "integer", "description", "页码, 默认1"),
-                "pageSize", ToolUtils.mapOf("type", "integer", "description", "每页条数, 默认5")
+        schema.put("properties", Map.of(
+                "action", Map.of("type", "string", "description", "操作类型: query_by_id | query_by_name | query_by_type | query_nearby"),
+                "shopId", Map.of("type", "integer", "description", "商户ID (action=query_by_id 时必填)"),
+                "name", Map.of("type", "string", "description", "商户名称关键字 (action=query_by_name 时必填)"),
+                "typeId", Map.of("type", "integer", "description", "商户类型ID (action=query_by_type 时必填)"),
+                "x", Map.of("type", "number", "description", "用户经度 (action=query_nearby 时必填)"),
+                "y", Map.of("type", "number", "description", "用户纬度 (action=query_nearby 时必填)"),
+                "current", Map.of("type", "integer", "description", "页码, 默认1"),
+                "pageSize", Map.of("type", "integer", "description", "每页条数, 默认5")
         ));
-        schema.put("required", ToolUtils.listOf("action"));
+        schema.put("required", List.of("action"));
 
         return ToolDefinition.builder()
                 .name("query_shop")

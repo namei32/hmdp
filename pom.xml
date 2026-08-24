@@ -17,6 +17,8 @@
         <java.version>21</java.version>
         <spring-ai.version>1.1.6</spring-ai.version>
         <xxl-job.version>3.4.0</xxl-job.version>
+        <canal.version>1.1.8</canal.version>
+        <shardingsphere.version>5.5.2</shardingsphere.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -87,6 +89,22 @@
             <artifactId>redisson</artifactId>
             <version>3.52.0</version>
         </dependency>
+        <dependency>
+            <groupId>com.alibaba.otter</groupId>
+            <artifactId>canal.client</artifactId>
+            <version>${canal.version}</version>
+        </dependency>
+        <!-- canal.client marks its protocol model optional, while the row listener parses it directly. -->
+        <dependency>
+            <groupId>com.alibaba.otter</groupId>
+            <artifactId>canal.protocol</artifactId>
+            <version>${canal.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-sharding-api</artifactId>
+            <version>${shardingsphere.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.kafka</groupId>
@@ -118,6 +136,24 @@
 
     </dependencies>
 
+    <profiles>
+        <!--
+          ShardingSphere JDBC is enabled only for a deployment that has prepared the physical shard databases.
+          The JDBC Driver avoids the legacy Spring Boot starter, which is not compatible with Spring Boot 3.5.
+          Keeping it opt-in preserves the normal single-database developer startup path.
+        -->
+        <profile>
+            <id>sharding</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.apache.shardingsphere</groupId>
+                    <artifactId>shardingsphere-jdbc</artifactId>
+                    <version>${shardingsphere.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
 
     <build>
         <plugins>
@@ -138,6 +174,13 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
                 </configuration>
             </plugin>
         </plugins>

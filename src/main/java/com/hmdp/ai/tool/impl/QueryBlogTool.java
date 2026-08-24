@@ -4,7 +4,6 @@ import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.entity.Blog;
 import com.hmdp.service.IBlogService;
 import org.springframework.stereotype.Component;
@@ -31,13 +30,13 @@ public class QueryBlogTool implements BusinessTool {
     public ToolDefinition getDefinition() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("properties", ToolUtils.mapOf(
-                "action", ToolUtils.mapOf("type", "string", "description", "操作类型: hot_blogs | blog_detail | user_blogs"),
-                "current", ToolUtils.mapOf("type", "integer", "description", "页码, 默认1 (action=hot_blogs 时使用)"),
-                "blogId", ToolUtils.mapOf("type", "integer", "description", "笔记ID (action=blog_detail 时必填)"),
-                "userId", ToolUtils.mapOf("type", "integer", "description", "用户ID (action=user_blogs 时必填)")
+        schema.put("properties", Map.of(
+                "action", Map.of("type", "string", "description", "操作类型: hot_blogs | blog_detail | user_blogs"),
+                "current", Map.of("type", "integer", "description", "页码, 默认1 (action=hot_blogs 时使用)"),
+                "blogId", Map.of("type", "integer", "description", "笔记ID (action=blog_detail 时必填)"),
+                "userId", Map.of("type", "integer", "description", "用户ID (action=user_blogs 时必填)")
         ));
-        schema.put("required", ToolUtils.listOf("action"));
+        schema.put("required", List.of("action"));
 
         return ToolDefinition.builder()
                 .name("query_blog")

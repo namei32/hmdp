@@ -5,7 +5,6 @@ import com.hmdp.ai.tool.BusinessTool;
 import com.hmdp.ai.tool.ToolDefinition;
 import com.hmdp.ai.tool.ToolJsonUtils;
 import com.hmdp.ai.tool.ToolResult;
-import com.hmdp.ai.tool.ToolUtils;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
 import com.hmdp.entity.UserInfo;
@@ -15,6 +14,7 @@ import com.hmdp.utils.UserHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -32,11 +32,11 @@ public class QueryUserTool implements BusinessTool {
     public ToolDefinition getDefinition() {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
-        schema.put("properties", ToolUtils.mapOf(
-                "action", ToolUtils.mapOf("type", "string", "description", "操作类型: get_my_info | get_user_info"),
-                "userId", ToolUtils.mapOf("type", "integer", "description", "用户ID (action=get_user_info 时必填)")
+        schema.put("properties", Map.of(
+                "action", Map.of("type", "string", "description", "操作类型: get_my_info | get_user_info"),
+                "userId", Map.of("type", "integer", "description", "用户ID (action=get_user_info 时必填)")
         ));
-        schema.put("required", ToolUtils.listOf("action"));
+        schema.put("required", List.of("action"));
 
         return ToolDefinition.builder()
                 .name("query_user")

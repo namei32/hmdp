@@ -19,15 +19,6 @@ public final class RegexUtils {
     }
 
     /**
-     * 是否是无效邮箱格式
-     * @param email 要校验的邮箱
-     * @return true:符合，false：不符合
-     */
-    public static boolean isEmailInvalid(String email) {
-        return mismatch(email, RegexPatterns.EMAIL_REGEX);
-    }
-
-    /**
      * 是否是无效验证码格式
      * @param code 要校验的验证码
      * @return true:符合，false：不符合
