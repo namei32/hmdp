@@ -7,7 +7,7 @@
   <!-- 引入样式 -->
   <link rel="stylesheet" href="./css/element.css">
 
-  <link href="./css/shop-list.css" rel="stylesheet">
+  <link href="./css/shop-list.css?v=20260824-nogeo" rel="stylesheet">
   <link href="./css/main.css" rel="stylesheet">
 
   <style type="text/css">
@@ -36,14 +36,14 @@
         </el-dropdown-menu>
       </el-dropdown>
     </div>
-    <div class="sort-item" @click="sortAndQuery('')">
-      距离 <i class="el-icon-arrow-down el-icon--right"></i>
+    <div class="sort-item" :class="{active: activeSort === ''}" @click="sortShops('')">
+      默认
     </div>
-    <div class="sort-item" @click="sortAndQuery('comments')">
-      人气 <i class="el-icon-arrow-down el-icon--right"></i>
+    <div class="sort-item" :class="{active: activeSort === 'comments'}" @click="sortShops('comments')">
+      人气 <i class="el-icon-caret-bottom"></i>
     </div>
-    <div class="sort-item" @click="sortAndQuery('score')">
-      评分 <i class="el-icon-arrow-down el-icon--right"></i>
+    <div class="sort-item" :class="{active: activeSort === 'score'}" @click="sortShops('score')">
+      评分 <i class="el-icon-caret-bottom"></i>
     </div>
   </div>
   <div class="shop-list" @scroll="onScroll">
@@ -70,6 +70,9 @@
         </div>
       </div>
     </div>
+    <div class="list-status" v-if="loading">加载中...</div>
+    <div class="list-status" v-else-if="shops.length === 0">暂无商户</div>
+    <div class="list-status" v-else-if="!hasMore">没有更多了</div>
   </div>
 </div>
 <script src="./js/vue.js"></script>
@@ -83,16 +86,16 @@
     el: "#app",
     data: {
       util,
-      isReachBottom: false,
+      loading: false,
+      hasMore: true,
+      pageSize: 5,
       types: [], // 类型列表
       shops: [], // 商店列表
       typeName: "",
+      activeSort: "",
       params:{
         typeId: 0,
-        current: 1,
-        sortBy: "",
-        x: 120.149993, // 经度
-        y: 30.334229 // 纬度
+        current: 1
       }
     },
     created() {
@@ -116,27 +119,45 @@
           })
       },
       queryShops() {
+        if (this.loading || !this.hasMore) {
+          return
+        }
+        this.loading = true
         axios.get("/shop/of/type", {
             params: this.params
           })
           .then(({data}) => {
-            if (!data) {
-              return
-            }
-            data.forEach(s => s.images = s.images.split(',')[0]);
-            this.shops = this.shops.concat(data);
+            const page = Array.isArray(data) ? data : [];
+            page.forEach(s => s.images = s.images ? s.images.split(',')[0] : "");
+            this.shops = this.shops.concat(page);
+            this.applySort();
+            this.hasMore = page.length >= this.pageSize;
           })
           .catch(err => {
             console.log(err);
             this.$message.error(err)
           })
+          .then(() => {
+            this.loading = false
+          })
       },
       handleCommand(t) {
-        location.href = "/shop-list.html?type="+t.id+"&name="+t.name;
+        location.href = "/shop-list.html?type=" + t.id + "&name=" + encodeURIComponent(t.name) + "&v=20260824-nogeo";
       },
-      sortAndQuery(sortBy) {
-        this.params.sortBy = sortBy;
-        this.queryShops();
+      sortShops(sortBy) {
+        this.activeSort = sortBy;
+        this.applySort();
+      },
+      applySort() {
+        const shops = this.shops.slice();
+        if (this.activeSort === "comments") {
+          shops.sort((a, b) => Number(b.comments || 0) - Number(a.comments || 0));
+        } else if (this.activeSort === "score") {
+          shops.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+        } else {
+          shops.sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+        }
+        this.shops = shops;
       },
       goBack() {
         history.back();
@@ -148,13 +169,9 @@
         let scrollTop = e.target.scrollTop;
         let offsetHeight = e.target.offsetHeight;
         let scrollHeight = e.target.scrollHeight;
-        if(scrollTop + offsetHeight + 1 > scrollHeight && !this.isReachBottom){
-          this.isReachBottom = true
-          console.log("触底")
+        if(scrollTop + offsetHeight >= scrollHeight - 20 && !this.loading && this.hasMore){
           this.params.current++
-          this.queryShops(this.params.current, 5);
-        }else{
-          this.isReachBottom = false
+          this.queryShops();
         }
       },
     }

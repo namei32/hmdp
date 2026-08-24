@@ -141,7 +141,7 @@
         }
       },
       toShopList(id, name) {
-        location.href = "/shop-list.html?type=" + id + "&name=" + name
+        location.href = "/shop-list.html?type=" + id + "&name=" + encodeURIComponent(name) + "&v=20260824-nogeo"
       },
       toBlogDetail(b) {
         location.href = "/blog-detail.html?id=" + b.id

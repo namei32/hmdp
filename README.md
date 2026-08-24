@@ -2,6 +2,8 @@
 
 基于 Java 21 和 Spring Boot 3.5 的点评业务后端。项目覆盖用户认证、商户与优惠券、秒杀下单、博客互动、缓存、消息可靠投递、AI 客服与运维观测等场景。
 
+项目主页：[http://localhost:8080](http://localhost:8080)
+
 ## 项目结构
 
 - `src/main/java`：业务代码、配置和消息处理。
@@ -33,6 +35,7 @@ mvn spring-boot:run
 
 服务默认监听 `8081`。常用检查地址：
 
+- 项目主页：`http://localhost:8080`
 - `http://localhost:8081/swagger-ui/index.html`
 - `http://localhost:8081/actuator/health`
 
