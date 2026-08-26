@@ -23,4 +23,12 @@ public class RateLimitConfig {
         script.setResultType(Long.class);
         return script;
     }
+
+    @Bean("compositeRateLimitScript")
+    public DefaultRedisScript<Long> compositeRateLimitScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("lua/rate_limit_composite.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
 }

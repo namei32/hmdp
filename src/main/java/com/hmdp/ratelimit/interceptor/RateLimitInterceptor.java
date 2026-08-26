@@ -10,6 +10,7 @@ import com.hmdp.ratelimit.service.RateLimitEngine;
 import com.hmdp.ratelimit.util.ClientIpUtils;
 import com.hmdp.utils.UserHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -47,7 +48,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        response.setStatus(429);
+        response.setStatus(decision.isInfrastructureError()
+                ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
+                : HttpStatus.TOO_MANY_REQUESTS.value());
+        if (decision.getRetryAfterSeconds() != null) {
+            response.setHeader("Retry-After", String.valueOf(decision.getRetryAfterSeconds()));
+        }
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write(objectMapper.writeValueAsString(Result.fail(decision.getMessage())));

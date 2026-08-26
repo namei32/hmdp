@@ -20,4 +20,15 @@ public @interface NoRepeatSubmit {
     TimeUnit timeUnit() default TimeUnit.SECONDS;
 
     String message() default "请勿重复提交";
+
+    /**
+     * Whether an exception is known to be safe to retry immediately.
+     *
+     * <p>The default is conservative: an exception can happen after an
+     * external side effect has been committed, so the aspect keeps a short
+     * uncertainty marker instead of immediately allowing a second request.
+     * Set this to {@code true} only when the surrounding business operation
+     * guarantees that the exception means a complete rollback.</p>
+     */
+    boolean releaseOnException() default false;
 }

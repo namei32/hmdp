@@ -5,7 +5,7 @@
 | 简历表述 | 代码入口 |
 | --- | --- |
 | 责任链校验商家秒杀券创建参数 | `SeckillVoucherCreateValidationChain` 按 `@Order` 执行必填、库存和时间校验；`VoucherServiceImpl#addSeckillVoucher` 在持久化前调用。 |
-| AOP + Redisson 防重复提交 | `@NoRepeatSubmit` 与 `NoRepeatSubmitAspect` 使用用户 ID（匿名时 IP）和 SpEL 业务键生成 Redisson `RBucket` 锁；优惠券创建和秒杀下单接口均已接入。 |
+| AOP + Redisson 防重复提交 | `@NoRepeatSubmit` 与 `NoRepeatSubmitAspect` 使用用户 ID（匿名时 IP）和 SpEL 业务键生成 Redisson `RLock` 执行锁，并以带 TTL 的成功/未知状态标记控制重复请求；优惠券创建和秒杀下单接口均已接入。 |
 | 布隆过滤器、双重判定锁、空值缓存 | `ShopServiceImpl#queryShopById` 先检查 Redisson Bloom Filter，`CacheClient#queryWithMutex` 在缓存未命中时获取互斥锁后再次读缓存，并对不存在记录写入短 TTL 空值。 |
 | Canal Binlog 异步通知与写后查询 | `CanalBinlogListener` 解析 `tb_shop`/`tb_voucher` 行变更；`CanalWriteAfterQueryService` 回查主库快照后通过 `MessageOutboxService` 投递 `db.change`，并广播缓存失效。 |
 | ShardingSphere 优惠券模板分库分表 | `CouponTemplate` 使用逻辑表 `tb_coupon_template`；`CouponTemplateShardingAlgorithm` 根据 `merchant_id` 的不同哈希位稳定、均衡地选择库和表，避免同键取模造成半数分片闲置；完整规则位于 `sharding-jdbc.yaml`，通过 `application-sharding.yaml` 的 JDBC Driver 接入。 |
