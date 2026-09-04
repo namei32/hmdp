@@ -6,6 +6,7 @@ import com.hmdp.ratelimit.annotation.NoRepeatSubmit;
 import com.hmdp.ratelimit.annotation.RateLimit;
 import com.hmdp.service.IVoucherOrderService;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,5 +41,10 @@ public class VoucherOrderController {
     )
     public Result seckillVoucher(@PathVariable("id") Long voucherId) {
         return voucherOrderService.addOrder(voucherId);
+    }
+
+    @GetMapping("status/{orderId}")
+    public Result querySeckillOrderStatus(@PathVariable("orderId") Long orderId) {
+        return voucherOrderService.queryOrderStatus(orderId);
     }
 }

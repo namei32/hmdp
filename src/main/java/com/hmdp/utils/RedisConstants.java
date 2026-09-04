@@ -27,6 +27,9 @@ public final class RedisConstants {
     public static final String SHOP_ID_BLOOM_FILTER_KEY = "shopId";
 
     public static final String SECKILL_STOCK_KEY = "seckill:stock:";
+    public static final String SECKILL_META_KEY = "seckill:meta:";
+    public static final String SECKILL_META_BEGIN_TIME_FIELD = "beginTime";
+    public static final String SECKILL_META_END_TIME_FIELD = "endTime";
     public static final String SECKILL_ORDER_KEY = "seckill:order:";
     public static final String SECKILL_PENDING_ORDER_KEY = "seckill:pending:order:";
     public static final Long SECKILL_PENDING_ORDER_TTL = 30L;

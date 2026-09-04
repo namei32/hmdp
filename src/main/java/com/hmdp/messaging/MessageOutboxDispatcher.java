@@ -70,14 +70,18 @@ public class MessageOutboxDispatcher {
         } catch (RuntimeException e) {
             log.error("outbox message deserialize failed, id={}, topic={}", message.getId(), message.getTopic(), e);
             hmdpMetrics.recordOutboxDeserializeFailed(message.getTopic());
-            messageOutboxService.markFailed(message);
+            messageOutboxService.markDead(message);
             return;
         }
 
         CompletableFuture<?> future = kafkaTemplate.send(message.getTopic(), message.getMessageKey(), payload);
         future.whenComplete((result, ex) -> {
             if (ex == null) {
-                messageOutboxService.markSent(message.getId());
+                if (!messageOutboxService.markSent(message)) {
+                    log.warn("ignore stale outbox success callback, id={}, topic={}, key={}",
+                            message.getId(), message.getTopic(), message.getMessageKey());
+                    return;
+                }
                 markBusinessMessageSent(payload);
                 hmdpMetrics.recordOutboxSent(message.getTopic());
                 log.info("outbox message sent, id={}, topic={}, key={}",
@@ -87,7 +91,13 @@ public class MessageOutboxDispatcher {
             log.error("outbox message send failed, id={}, topic={}, key={}",
                     message.getId(), message.getTopic(), message.getMessageKey(), ex);
             hmdpMetrics.recordOutboxFailed(message.getTopic());
-            messageOutboxService.markFailed(message);
+            if (!messageOutboxService.markFailed(message)) {
+                log.warn("ignore stale outbox failure callback, id={}, topic={}, key={}",
+                        message.getId(), message.getTopic(), message.getMessageKey());
+            } else if (MessageOutboxStatus.DEAD.equals(message.getStatus())) {
+                log.error("outbox message exhausted retries and is now DEAD, id={}, topic={}, key={}",
+                        message.getId(), message.getTopic(), message.getMessageKey());
+            }
         });
     }
 

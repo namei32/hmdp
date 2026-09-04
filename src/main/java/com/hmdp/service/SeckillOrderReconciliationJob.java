@@ -74,6 +74,8 @@ public class SeckillOrderReconciliationJob {
         hmdpMetrics.recordSeckillReconciliation("pending_outbox_requeued", report.pendingOutboxRequeued);
         hmdpMetrics.recordSeckillReconciliation("stale_outbox_requeued", report.staleOutboxRequeued);
         hmdpMetrics.recordSeckillReconciliation("redis_order_set_repaired", report.redisOrderSetRepaired);
+        hmdpMetrics.recordSeckillReconciliation("pending_awaiting_consumption", report.pendingAwaitingConsumption);
+        hmdpMetrics.recordSeckillReconciliation("pending_manual_review", report.pendingManualReview);
     }
 
     void reconcilePendingOrders(ReconciliationReport report) {
@@ -91,24 +93,63 @@ public class SeckillOrderReconciliationJob {
                 report.persistedPendingRepaired++;
                 continue;
             }
+            if (dbOrder != null) {
+                log.error("pending 与同 orderId 的数据库订单不一致，跳过自动处理: pending={}, dbOrder={}",
+                        pendingOrder, dbOrder);
+                report.pendingManualReview++;
+                continue;
+            }
 
-            MessageOutbox outbox = messageOutboxService.findLatest(
-                    KafkaTopics.SECKILL_ORDER,
-                    String.valueOf(pendingOrder.orderId()));
-            if (outbox == null || MessageOutboxStatus.SENT.equals(outbox.getStatus())) {
-                consistencyService.compensateReservation(
+            VoucherOrder existingUserOrder = voucherOrderService.findByUserIdAndVoucherId(
+                    pendingOrder.userId(), pendingOrder.voucherId());
+            if (existingUserOrder != null) {
+                consistencyService.compensateDuplicateReservation(
                         pendingOrder.voucherId(),
                         pendingOrder.userId(),
                         pendingOrder.orderId(),
-                        outbox == null ? "RECONCILE_NO_DB_NO_OUTBOX" : "RECONCILE_SENT_BUT_DB_MISSING");
+                        "RECONCILE_DUPLICATE_USER_VOUCHER");
+                consistencyService.recordOrderInRedis(pendingOrder.voucherId(), pendingOrder.userId());
                 report.pendingCompensated++;
                 continue;
             }
 
-            messageOutboxService.requeueNow(outbox);
-            report.pendingOutboxRequeued++;
-            log.warn("秒杀 pending 已超时但 outbox 仍未完成，已触发重试: orderId={}, outboxId={}, status={}",
-                    pendingOrder.orderId(), outbox.getId(), outbox.getStatus());
+            MessageOutbox outbox = messageOutboxService.findLatest(
+                    KafkaTopics.SECKILL_ORDER,
+                    String.valueOf(pendingOrder.orderId()));
+            if (outbox == null) {
+                if (SeckillOrderConsistencyService.STATUS_SENT.equals(pendingOrder.status())) {
+                    log.error("pending 已是 SENT 但 outbox 缺失，保留预约并转人工核查: orderId={}",
+                            pendingOrder.orderId());
+                    report.pendingManualReview++;
+                    continue;
+                }
+                consistencyService.compensateReservation(
+                        pendingOrder.voucherId(),
+                        pendingOrder.userId(),
+                        pendingOrder.orderId(),
+                        "RECONCILE_NO_DB_NO_OUTBOX");
+                report.pendingCompensated++;
+                continue;
+            }
+
+            if (MessageOutboxStatus.SENT.equals(outbox.getStatus())) {
+                log.warn("消息已发送但订单尚未落库，继续等待消费而不补偿: orderId={}, outboxId={}",
+                        pendingOrder.orderId(), outbox.getId());
+                report.pendingAwaitingConsumption++;
+                continue;
+            }
+            if (MessageOutboxStatus.DEAD.equals(outbox.getStatus())) {
+                log.error("outbox 已进入 DEAD，保留预约并转人工核查: orderId={}, outboxId={}",
+                        pendingOrder.orderId(), outbox.getId());
+                report.pendingManualReview++;
+                continue;
+            }
+
+            if (messageOutboxService.requeueNow(outbox)) {
+                report.pendingOutboxRequeued++;
+                log.warn("秒杀 pending 已超时但 outbox 仍未完成，已触发重试: orderId={}, outboxId={}, status={}",
+                        pendingOrder.orderId(), outbox.getId(), outbox.getStatus());
+            }
         }
     }
 
@@ -118,10 +159,11 @@ public class SeckillOrderReconciliationJob {
                 properties.getOutboxStaleSeconds(),
                 properties.getMaxOutboxRows());
         for (MessageOutbox message : staleMessages) {
-            messageOutboxService.requeueNow(message);
-            report.staleOutboxRequeued++;
-            log.warn("秒杀 outbox 长时间未发送成功，已重新放回待发送队列: id={}, key={}, status={}, retryCount={}",
-                    message.getId(), message.getMessageKey(), message.getStatus(), message.getRetryCount());
+            if (messageOutboxService.requeueNow(message)) {
+                report.staleOutboxRequeued++;
+                log.warn("秒杀 outbox 长时间未发送成功，已重新放回待发送队列: id={}, key={}, status={}, retryCount={}",
+                        message.getId(), message.getMessageKey(), message.getStatus(), message.getRetryCount());
+            }
         }
     }
 
@@ -186,13 +228,17 @@ public class SeckillOrderReconciliationJob {
         int pendingOutboxRequeued;
         int staleOutboxRequeued;
         int redisOrderSetRepaired;
+        int pendingAwaitingConsumption;
+        int pendingManualReview;
 
         boolean hasChanges() {
             return persistedPendingRepaired > 0
                     || pendingCompensated > 0
                     || pendingOutboxRequeued > 0
                     || staleOutboxRequeued > 0
-                    || redisOrderSetRepaired > 0;
+                    || redisOrderSetRepaired > 0
+                    || pendingAwaitingConsumption > 0
+                    || pendingManualReview > 0;
         }
 
         @Override
@@ -201,7 +247,9 @@ public class SeckillOrderReconciliationJob {
                     + ", pendingCompensated=" + pendingCompensated
                     + ", pendingOutboxRequeued=" + pendingOutboxRequeued
                     + ", staleOutboxRequeued=" + staleOutboxRequeued
-                    + ", redisOrderSetRepaired=" + redisOrderSetRepaired;
+                    + ", redisOrderSetRepaired=" + redisOrderSetRepaired
+                    + ", pendingAwaitingConsumption=" + pendingAwaitingConsumption
+                    + ", pendingManualReview=" + pendingManualReview;
         }
     }
 }

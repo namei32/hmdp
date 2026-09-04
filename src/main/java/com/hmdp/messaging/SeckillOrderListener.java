@@ -30,26 +30,49 @@ public class SeckillOrderListener {
     @KafkaListener(topics = KafkaTopics.SECKILL_ORDER, groupId = "hmdp-seckill")
     @Transactional
     public void handleSeckillOrder(VoucherOrder voucherOrder) {
+        validateMessage(voucherOrder);
         log.info("收到秒杀订单消息: orderId={}, userId={}, voucherId={}",
                 voucherOrder.getId(), voucherOrder.getUserId(), voucherOrder.getVoucherId());
 
         Long userId = voucherOrder.getUserId();
         Long voucherId = voucherOrder.getVoucherId();
-        Long count = voucherOrderService.query()
-                .eq("user_id", userId)
-                .eq("voucher_id", voucherId)
-                .count();
-        if (count > 0) {
-            log.warn("用户 {} 已经购买过优惠券 {}，跳过", userId, voucherId);
-            seckillOrderConsistencyService.markPersisted(voucherOrder.getId());
+
+        VoucherOrder orderWithSameId = voucherOrderService.getById(voucherOrder.getId());
+        if (orderWithSameId != null) {
+            if (!sameOrder(orderWithSameId, voucherOrder)) {
+                throw new IllegalStateException("order id collision, orderId=" + voucherOrder.getId());
+            }
+            log.info("秒杀订单已存在，按幂等成功处理: orderId={}", voucherOrder.getId());
+            seckillOrderConsistencyService.markPersistedAfterCommit(voucherOrder);
             return;
         }
 
-        boolean success = seckillVoucherService.update()
-                .setSql("stock = stock - 1")
-                .eq("voucher_id", voucherId)
-                .gt("stock", 0)
-                .update();
+        SeckillOrderConsistencyService.PendingSeckillOrder pendingOrder =
+                seckillOrderConsistencyService.getPendingOrder(voucherOrder.getId());
+        if (pendingOrder != null) {
+            if (!samePendingOrder(pendingOrder, voucherOrder)) {
+                throw new IllegalStateException("pending order payload mismatch, orderId=" + voucherOrder.getId());
+            }
+            if (SeckillOrderConsistencyService.STATUS_FAILED.equals(pendingOrder.status())) {
+                log.warn("秒杀预约已经补偿，丢弃迟到消息: orderId={}", voucherOrder.getId());
+                return;
+            }
+            if (SeckillOrderConsistencyService.STATUS_PERSISTED.equals(pendingOrder.status())) {
+                throw new IllegalStateException(
+                        "pending is persisted but database order is missing, orderId=" + voucherOrder.getId());
+            }
+        }
+
+        VoucherOrder existingUserOrder = voucherOrderService.findByUserIdAndVoucherId(userId, voucherId);
+        if (existingUserOrder != null) {
+            log.warn("用户已有另一笔秒杀订单，补偿当前重复预约: currentOrderId={}, existingOrderId={}",
+                    voucherOrder.getId(), existingUserOrder.getId());
+            seckillOrderConsistencyService.compensateDuplicateReservation(
+                    voucherId, userId, voucherOrder.getId(), "USER_VOUCHER_ALREADY_ORDERED");
+            return;
+        }
+
+        boolean success = seckillVoucherService.decrementStock(voucherId);
         if (!success) {
             log.warn("优惠券 {} 数据库库存不足，准备补偿 Redis 预扣库存", voucherId);
             seckillOrderConsistencyService.compensateReservation(
@@ -58,7 +81,9 @@ public class SeckillOrderListener {
         }
 
         try {
-            voucherOrderService.save(voucherOrder);
+            if (!voucherOrderService.save(voucherOrder)) {
+                throw new IllegalStateException("voucher order save returned false, orderId=" + voucherOrder.getId());
+            }
         } catch (DuplicateKeyException e) {
             log.warn("秒杀订单并发重复写入，唯一索引已拦截并交给 Kafka 重试: orderId={}, userId={}, voucherId={}",
                     voucherOrder.getId(), userId, voucherId);
@@ -66,5 +91,26 @@ public class SeckillOrderListener {
         }
         seckillOrderConsistencyService.markPersistedAfterCommit(voucherOrder);
         log.info("秒杀订单入库成功: orderId={}", voucherOrder.getId());
+    }
+
+    private void validateMessage(VoucherOrder voucherOrder) {
+        if (voucherOrder == null || voucherOrder.getId() == null
+                || voucherOrder.getUserId() == null || voucherOrder.getVoucherId() == null) {
+            throw new IllegalArgumentException("invalid seckill order message");
+        }
+    }
+
+    private boolean sameOrder(VoucherOrder left, VoucherOrder right) {
+        return left.getId().equals(right.getId())
+                && left.getUserId().equals(right.getUserId())
+                && left.getVoucherId().equals(right.getVoucherId());
+    }
+
+    private boolean samePendingOrder(
+            SeckillOrderConsistencyService.PendingSeckillOrder pendingOrder,
+            VoucherOrder voucherOrder) {
+        return pendingOrder.orderId().equals(voucherOrder.getId())
+                && pendingOrder.userId().equals(voucherOrder.getUserId())
+                && pendingOrder.voucherId().equals(voucherOrder.getVoucherId());
     }
 }

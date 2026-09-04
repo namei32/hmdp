@@ -69,12 +69,13 @@ class MessageOutboxDispatcherTest {
         CompletableFuture<SendResult<String, Object>> sendFuture = new CompletableFuture<>();
         sendFuture.complete(null);
         when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(message));
+        when(messageOutboxService.markSent(message)).thenReturn(true);
         when(kafkaTemplate.send(eq(KafkaTopics.SECKILL_ORDER), eq("10"), any(Object.class)))
                 .thenReturn(sendFuture);
 
         dispatcher.publishDueMessages();
 
-        verify(messageOutboxService).markSent(1L);
+        verify(messageOutboxService).markSent(message);
         verify(seckillOrderConsistencyService).markSent(10L);
         verify(hmdpMetrics).recordOutboxSent(KafkaTopics.SECKILL_ORDER);
     }
@@ -90,6 +91,7 @@ class MessageOutboxDispatcherTest {
         CompletableFuture<SendResult<String, Object>> sendFuture = new CompletableFuture<>();
         sendFuture.completeExceptionally(new RuntimeException("kafka unavailable"));
         when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(message));
+        when(messageOutboxService.markFailed(message)).thenReturn(true);
         when(kafkaTemplate.send(eq(KafkaTopics.BLOG_PUBLISHED), eq("2"), any(BlogPublishedEvent.class)))
                 .thenReturn(sendFuture);
 
@@ -120,13 +122,29 @@ class MessageOutboxDispatcherTest {
         CompletableFuture<SendResult<String, Object>> sendFuture = new CompletableFuture<>();
         sendFuture.complete(null);
         when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(message));
+        when(messageOutboxService.markSent(message)).thenReturn(true);
         when(kafkaTemplate.send(eq(KafkaTopics.DB_CHANGE), eq("tb_voucher:12"), any(DatabaseChangeNotification.class)))
                 .thenReturn(sendFuture);
 
         dispatcher.publishDueMessages();
 
-        verify(messageOutboxService).markSent(2L);
+        verify(messageOutboxService).markSent(message);
         verify(hmdpMetrics).recordOutboxSent(KafkaTopics.DB_CHANGE);
+    }
+
+    @Test
+    void publishDueMessages_shouldMarkPermanentPayloadFailureDead() {
+        MessageOutbox message = new MessageOutbox()
+                .setId(3L)
+                .setTopic("unsupported.topic")
+                .setMessageKey("3")
+                .setPayload("{}");
+        when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(message));
+
+        dispatcher.publishDueMessages();
+
+        verify(messageOutboxService).markDead(message);
+        verify(kafkaTemplate, never()).send(any(), any(), any());
     }
 
     @Test

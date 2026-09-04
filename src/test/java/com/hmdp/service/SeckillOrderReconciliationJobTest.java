@@ -17,6 +17,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -124,6 +126,7 @@ class SeckillOrderReconciliationJobTest {
                 .thenReturn(List.of(pendingOrder));
         when(voucherOrderService.getById(1L)).thenReturn(null);
         when(messageOutboxService.findLatest(KafkaTopics.SECKILL_ORDER, "1")).thenReturn(outbox);
+        when(messageOutboxService.requeueNow(outbox)).thenReturn(true);
 
         SeckillOrderReconciliationJob.ReconciliationReport report =
                 new SeckillOrderReconciliationJob.ReconciliationReport();
@@ -135,6 +138,32 @@ class SeckillOrderReconciliationJobTest {
     }
 
     @Test
+    void reconcilePendingOrdersShouldNotCompensateSentMessageStillWaitingForConsumption() {
+        SeckillOrderConsistencyService.PendingSeckillOrder pendingOrder =
+                new SeckillOrderConsistencyService.PendingSeckillOrder(
+                        "seckill:pending:order:1", 1L, 2L, 3L,
+                        SeckillOrderConsistencyService.STATUS_SENT, 100L);
+        MessageOutbox outbox = new MessageOutbox()
+                .setId(10L)
+                .setTopic(KafkaTopics.SECKILL_ORDER)
+                .setMessageKey("1")
+                .setStatus(MessageOutboxStatus.SENT);
+        when(consistencyService.scanStalePendingOrders(600L, 1000, 500))
+                .thenReturn(List.of(pendingOrder));
+        when(voucherOrderService.getById(1L)).thenReturn(null);
+        when(messageOutboxService.findLatest(KafkaTopics.SECKILL_ORDER, "1")).thenReturn(outbox);
+
+        SeckillOrderReconciliationJob.ReconciliationReport report =
+                new SeckillOrderReconciliationJob.ReconciliationReport();
+        reconciliationJob.reconcilePendingOrders(report);
+
+        verify(consistencyService, never()).compensateReservation(
+                anyLong(), anyLong(), anyLong(), anyString());
+        verify(messageOutboxService, never()).requeueNow(outbox);
+        assertThat(report.pendingAwaitingConsumption).isEqualTo(1);
+    }
+
+    @Test
     void reconcileStaleOutboxMessagesShouldRequeueMessages() {
         MessageOutbox outbox = new MessageOutbox()
                 .setId(10L)
@@ -143,6 +172,7 @@ class SeckillOrderReconciliationJobTest {
                 .setStatus(MessageOutboxStatus.SENDING);
         when(messageOutboxService.findStaleUnsentMessages(KafkaTopics.SECKILL_ORDER, 300L, 100))
                 .thenReturn(List.of(outbox));
+        when(messageOutboxService.requeueNow(outbox)).thenReturn(true);
 
         SeckillOrderReconciliationJob.ReconciliationReport report =
                 new SeckillOrderReconciliationJob.ReconciliationReport();

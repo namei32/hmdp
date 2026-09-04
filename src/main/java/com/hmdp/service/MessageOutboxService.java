@@ -14,6 +14,7 @@ import java.util.List;
 public class MessageOutboxService extends ServiceImpl<MessageOutboxMapper, MessageOutbox> {
     private static final int MAX_RETRY_DELAY_SECONDS = 300;
     private static final int SENDING_TIMEOUT_SECONDS = 120;
+    static final int MAX_RETRY_COUNT = 8;
 
     public void enqueue(String topic, String messageKey, Object payload) {
         LocalDateTime now = LocalDateTime.now();
@@ -26,11 +27,13 @@ public class MessageOutboxService extends ServiceImpl<MessageOutboxMapper, Messa
                 .setNextRetryTime(now)
                 .setCreateTime(now)
                 .setUpdateTime(now);
-        save(message);
+        if (!save(message)) {
+            throw new IllegalStateException("outbox save returned false, topic=" + topic + ", key=" + messageKey);
+        }
     }
 
     public List<MessageOutbox> claimDueMessages(int batchSize) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = nowWithoutNanos();
         List<MessageOutbox> dueMessages = lambdaQuery()
                 .and(wrapper -> wrapper
                         .in(MessageOutbox::getStatus, MessageOutboxStatus.INIT, MessageOutboxStatus.FAILED)
@@ -47,24 +50,53 @@ public class MessageOutboxService extends ServiceImpl<MessageOutboxMapper, Messa
                 .toList();
     }
 
-    public void markSent(Long id) {
-        lambdaUpdate()
-                .eq(MessageOutbox::getId, id)
+    public boolean markSent(MessageOutbox message) {
+        boolean updated = lambdaUpdate()
+                .eq(MessageOutbox::getId, message.getId())
+                .eq(MessageOutbox::getStatus, MessageOutboxStatus.SENDING)
+                .eq(MessageOutbox::getNextRetryTime, message.getNextRetryTime())
                 .set(MessageOutbox::getStatus, MessageOutboxStatus.SENT)
-                .set(MessageOutbox::getUpdateTime, LocalDateTime.now())
+                .set(MessageOutbox::getUpdateTime, nowWithoutNanos())
                 .update();
+        if (updated) {
+            message.setStatus(MessageOutboxStatus.SENT);
+        }
+        return updated;
     }
 
-    public void markFailed(MessageOutbox message) {
+    public boolean markFailed(MessageOutbox message) {
         int retryCount = message.getRetryCount() == null ? 1 : message.getRetryCount() + 1;
-        LocalDateTime nextRetryTime = LocalDateTime.now().plusSeconds(calculateRetryDelaySeconds(retryCount));
-        lambdaUpdate()
+        String targetStatus = statusAfterFailure(retryCount);
+        LocalDateTime nextRetryTime = nowWithoutNanos().plusSeconds(calculateRetryDelaySeconds(retryCount));
+        boolean updated = lambdaUpdate()
                 .eq(MessageOutbox::getId, message.getId())
-                .set(MessageOutbox::getStatus, MessageOutboxStatus.FAILED)
+                .eq(MessageOutbox::getStatus, MessageOutboxStatus.SENDING)
+                .eq(MessageOutbox::getNextRetryTime, message.getNextRetryTime())
+                .set(MessageOutbox::getStatus, targetStatus)
                 .set(MessageOutbox::getRetryCount, retryCount)
                 .set(MessageOutbox::getNextRetryTime, nextRetryTime)
-                .set(MessageOutbox::getUpdateTime, LocalDateTime.now())
+                .set(MessageOutbox::getUpdateTime, nowWithoutNanos())
                 .update();
+        if (updated) {
+            message.setStatus(targetStatus);
+            message.setRetryCount(retryCount);
+            message.setNextRetryTime(nextRetryTime);
+        }
+        return updated;
+    }
+
+    public boolean markDead(MessageOutbox message) {
+        boolean updated = lambdaUpdate()
+                .eq(MessageOutbox::getId, message.getId())
+                .eq(MessageOutbox::getStatus, MessageOutboxStatus.SENDING)
+                .eq(MessageOutbox::getNextRetryTime, message.getNextRetryTime())
+                .set(MessageOutbox::getStatus, MessageOutboxStatus.DEAD)
+                .set(MessageOutbox::getUpdateTime, nowWithoutNanos())
+                .update();
+        if (updated) {
+            message.setStatus(MessageOutboxStatus.DEAD);
+        }
+        return updated;
     }
 
     public MessageOutbox findLatest(String topic, String messageKey) {
@@ -89,30 +121,58 @@ public class MessageOutboxService extends ServiceImpl<MessageOutboxMapper, Messa
                 .list();
     }
 
-    public void requeueNow(MessageOutbox message) {
-        lambdaUpdate()
+    public boolean requeueNow(MessageOutbox message) {
+        if (MessageOutboxStatus.SENT.equals(message.getStatus())
+                || MessageOutboxStatus.DEAD.equals(message.getStatus())) {
+            return false;
+        }
+        LocalDateTime now = nowWithoutNanos();
+        boolean updated = lambdaUpdate()
                 .eq(MessageOutbox::getId, message.getId())
-                .ne(MessageOutbox::getStatus, MessageOutboxStatus.SENT)
+                .eq(MessageOutbox::getStatus, message.getStatus())
+                .eq(MessageOutbox::getNextRetryTime, message.getNextRetryTime())
                 .set(MessageOutbox::getStatus, MessageOutboxStatus.FAILED)
-                .set(MessageOutbox::getNextRetryTime, LocalDateTime.now())
-                .set(MessageOutbox::getUpdateTime, LocalDateTime.now())
+                .set(MessageOutbox::getNextRetryTime, now)
+                .set(MessageOutbox::getUpdateTime, now)
                 .update();
+        if (updated) {
+            message.setStatus(MessageOutboxStatus.FAILED);
+            message.setNextRetryTime(now);
+        }
+        return updated;
     }
 
     private boolean claimMessage(MessageOutbox message) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = nowWithoutNanos();
         LocalDateTime sendingDeadline = now.plusSeconds(SENDING_TIMEOUT_SECONDS);
-        return lambdaUpdate()
+        boolean claimed = lambdaUpdate()
                 .eq(MessageOutbox::getId, message.getId())
                 .eq(MessageOutbox::getStatus, message.getStatus())
+                .eq(MessageOutbox::getNextRetryTime, message.getNextRetryTime())
                 .set(MessageOutbox::getStatus, MessageOutboxStatus.SENDING)
                 .set(MessageOutbox::getNextRetryTime, sendingDeadline)
                 .set(MessageOutbox::getUpdateTime, now)
                 .update();
+        if (claimed) {
+            message.setStatus(MessageOutboxStatus.SENDING);
+            message.setNextRetryTime(sendingDeadline);
+            message.setUpdateTime(now);
+        }
+        return claimed;
     }
 
     private int calculateRetryDelaySeconds(int retryCount) {
         int delay = 1 << Math.min(retryCount, 8);
         return Math.min(delay, MAX_RETRY_DELAY_SECONDS);
+    }
+
+    static String statusAfterFailure(int retryCount) {
+        return retryCount >= MAX_RETRY_COUNT
+                ? MessageOutboxStatus.DEAD
+                : MessageOutboxStatus.FAILED;
+    }
+
+    private LocalDateTime nowWithoutNanos() {
+        return LocalDateTime.now().withNano(0);
     }
 }

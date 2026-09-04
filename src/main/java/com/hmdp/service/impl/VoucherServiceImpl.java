@@ -20,8 +20,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -116,7 +118,7 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
         }
 
         // Update cache only after the database transaction commits.
-        handleRedisStockWarmup(voucher.getId(), stock);
+        handleRedisStockWarmup(voucher.getId(), stock, beginTime, endTime);
 
         return true;
     }
@@ -124,19 +126,32 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
     /**
      * Warm up seckill stock in Redis after commit.
      */
-    private void handleRedisStockWarmup(Long voucherId, Integer stock) {
+    private void handleRedisStockWarmup(
+            Long voucherId,
+            Integer stock,
+            LocalDateTime beginTime,
+            LocalDateTime endTime) {
         String key = RedisConstants.SECKILL_STOCK_KEY + voucherId;
         String value = stock.toString();
+        String metaKey = RedisConstants.SECKILL_META_KEY + voucherId;
+        ZoneId zoneId = ZoneId.systemDefault();
+        Map<String, String> metadata = Map.of(
+                RedisConstants.SECKILL_META_BEGIN_TIME_FIELD,
+                String.valueOf(beginTime.atZone(zoneId).toInstant().toEpochMilli()),
+                RedisConstants.SECKILL_META_END_TIME_FIELD,
+                String.valueOf(endTime.atZone(zoneId).toInstant().toEpochMilli()));
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
                     stringRedisTemplate.opsForValue().set(key, value);
+                    stringRedisTemplate.opsForHash().putAll(metaKey, metadata);
                 }
             });
         } else {
             stringRedisTemplate.opsForValue().set(key, value);
+            stringRedisTemplate.opsForHash().putAll(metaKey, metadata);
         }
     }
 
