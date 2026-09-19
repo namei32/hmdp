@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商家优惠券工作台</title><link rel="stylesheet" href="./css/element.css"><link rel="stylesheet" href="./css/coupon.css"></head>
+<body><div id="app">
+<nav><a href="./index.html">首页</a><a href="./orders.html">我的订单</a></nav><h1>商家优惠券工作台</h1>
+<div v-if="!shops.length" class="empty">当前账号没有可操作的店铺。</div>
+<div v-else>
+<label>选择店铺</label><select v-model="shopId"><option v-for="shop in shops" :value="shop.id" :key="shop.id">{{shop.name}} · {{shop.role==='OWNER'?'店主':'核销员'}}</option></select>
+<section class="card" v-if="selected && selected.role==='OWNER'">
+<h3>发布限量优惠券</h3>
+<label>优惠券名称</label><input v-model.trim="form.title" maxlength="100" placeholder="例如：到店满 100 减 50">
+<div class="line"><div><label>购买价（元）</label><el-input-number v-model="form.price" :min="0.01" :max="1000000" :precision="2"></el-input-number></div>
+<div><label>抵扣金额（元）</label><el-input-number v-model="form.value" :min="0.01" :max="1000000" :precision="2"></el-input-number></div></div>
+<label>发放数量</label><el-input-number v-model="form.stock" :min="1" :max="1000000" :precision="0"></el-input-number>
+<label>抢购开始</label><input type="datetime-local" v-model="form.beginTime">
+<label>抢购结束</label><input type="datetime-local" v-model="form.endTime">
+<label>使用规则</label><input v-model.trim="form.rules" maxlength="500">
+<p class="meta">默认可使用至抢购结束后 7 天。</p>
+<div class="actions"><el-button type="primary" :loading="publishing" @click="publish">发布优惠券</el-button>
+<a v-if="publishedId" :href="'./shop-detail.html?id='+encodeURIComponent(shopId)">查看店铺活动</a></div>
+</section>
+<section class="card"><h3>到店核销</h3><label>用户出示的核销码</label><input v-model.trim="code" maxlength="64" autocomplete="off">
+<div class="actions"><el-button type="primary" :loading="redeeming" @click="redeem">核销优惠券</el-button></div>
+<p v-if="redeemed" class="meta">订单 {{redeemed.orderId}} 已核销。</p>
+</section>
+</div></div>
+<script src="./js/vue.js"></script><script src="./js/axios.min.js"></script><script src="./js/element.js"></script><script src="./js/common.js"></script>
+<script>
+function localDateInput(time){const date=new Date(time);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+new Vue({
+ el:"#app",data:{shops:[],shopId:null,publishedId:null,publishing:false,redeeming:false,code:"",redeemed:null,
+ form:{title:"到店优惠券",price:5,value:10,stock:10,beginTime:localDateInput(Date.now()-60000),endTime:localDateInput(Date.now()+86400000),rules:"限到店使用，每人限购一张"}},
+ computed:{selected(){return this.shops.find(shop=>shop.id===this.shopId);}},
+ async created(){try{const {data}=await axios.get("/merchant/shops");this.shops=data;if(data.length)this.shopId=data[0].id;}catch(e){this.$message.error(String(e));}},
+ methods:{
+  async publish(){
+   if(this.publishing)return;this.publishing=true;
+   try{
+    const {data}=await axios.post("/voucher/seckill",{shopId:this.shopId,title:this.form.title,
+      payValue:Math.round(this.form.price*100),actualValue:Math.round(this.form.value*100),stock:this.form.stock,
+      beginTime:this.form.beginTime,endTime:this.form.endTime,rules:this.form.rules});
+    this.publishedId=String(data);this.$message.success("活动已发布");
+   }catch(e){this.$message.error(String(e));}finally{this.publishing=false;}
+  },
+  async redeem(){
+   if(this.redeeming || !this.code)return;this.redeeming=true;
+   try{const {data}=await axios.post("/merchant/shops/"+encodeURIComponent(this.shopId)+"/redemptions",{code:this.code});this.redeemed=data;this.$message.success("核销成功");}
+   catch(e){this.$message.error(String(e));}finally{this.redeeming=false;}
+  }
+ }
+});
+</script></body></html>

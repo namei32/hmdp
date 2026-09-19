@@ -90,6 +90,11 @@ public class Voucher implements Serializable {
     @TableField(exist = false)
     private LocalDateTime endTime;
 
+    @TableField(exist = false)
+    private LocalDateTime useBeginTime;
+    @TableField(exist = false)
+    private LocalDateTime useEndTime;
+
     /**
      * 创建时间
      */

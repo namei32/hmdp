@@ -1,0 +1,9 @@
+html,body{min-height:100%;height:auto;overflow:auto;background:#f7f7f7;color:#333;font-family:Arial,"PingFang SC",sans-serif}
+#app{max-width:760px;margin:0 auto;padding:20px 16px 60px;height:auto}
+nav{display:flex;gap:20px;align-items:center;margin-bottom:24px}a{color:#f63;text-decoration:none}h1{font-size:24px;margin:12px 0}
+.card{background:white;padding:20px;margin:14px 0;border-radius:10px;border:1px solid #eee}
+.line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin:10px 0}
+.meta{color:#777;font-size:13px;overflow-wrap:anywhere;line-height:1.7}.price{color:#f63;font-weight:600;font-size:20px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.code{font-family:monospace;font-size:17px;overflow-wrap:anywhere;background:#fff6f0;padding:16px;border-radius:6px}
+label{display:block;margin:14px 0 6px}input,select{font:inherit;box-sizing:border-box;padding:10px;width:100%;border:1px solid #ddd;border-radius:4px}
+.el-button--primary{background:#f63;border-color:#f63}.empty{text-align:center;padding:32px;color:#777}

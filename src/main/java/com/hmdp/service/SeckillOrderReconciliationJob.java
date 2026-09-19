@@ -23,10 +23,10 @@ import java.util.Objects;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(
-        prefix = "hmdp.seckill.reconciliation",
+        prefix = "hmdp.seckill.legacy-reconciliation",
         name = "enabled",
         havingValue = "true",
-        matchIfMissing = true)
+        matchIfMissing = false)
 public class SeckillOrderReconciliationJob {
 
     private final SeckillReconciliationProperties properties;

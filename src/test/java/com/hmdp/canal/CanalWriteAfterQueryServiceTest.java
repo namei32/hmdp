@@ -40,7 +40,7 @@ class CanalWriteAfterQueryServiceTest {
                 shopMapper,
                 voucherMapper,
                 messageOutboxService,
-                cacheInvalidationPublisher);
+                cacheInvalidationPublisher, org.mockito.Mockito.mock(com.hmdp.cache.CatalogCacheTasks.class));
     }
 
     @Test

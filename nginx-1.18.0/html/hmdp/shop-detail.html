@@ -22,6 +22,7 @@
     <div class="header-share">...</div>
   </div>
   <div class="top-bar"></div>
+  <div style="padding:12px"><a href="./orders.html">我的优惠券订单与支付</a></div>
   <div class="shop-info-box">
     <div class="shop-title">{{shop.name}}</div>
     <div class="shop-rate">
@@ -80,6 +81,7 @@
           <div class="voucher-btn" :class="{'disable-btn': isNotBegin(v) || v.stock < 1}" @click="seckill(v)">限时抢购</div>
           <div class="seckill-stock">剩余 <span>{{v.stock}}</span> 张</div>
           <div class="seckill-time">{{formatTime(v)}}</div>
+          <div class="seckill-time"><a href="#" @click.prevent="querySeckillResult(v)">查看购买结果</a></div>
         </div>
         <div class="voucher-btn" v-else>抢购</div>
       </div>
@@ -160,6 +162,10 @@
       // 查询优惠券信息
       this.queryVoucher(shopId);
     },
+    beforeDestroy() {
+      this.purchaseDisposed = true;
+      Object.values(this.purchaseTimers || {}).forEach(clearTimeout);
+    },
     methods: {
       goBack() {
         history.back();
@@ -198,6 +204,8 @@
         return new Date(v.endTime).getTime() < new Date().getTime();
       },
       seckill(v){
+        // common.js exposes the accessor, not a global `token` variable.
+        const token = readAccessToken();
         if(!token){
           this.$message.error("请先登录")
           // 未登录，跳转
@@ -206,26 +214,134 @@
           }, 200);
           return;
         }
-        if(this.isNotBegin(v)){
+        let userId;
+        try {
+          const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          userId = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "="))).sub;
+          if (!userId) throw new Error("missing subject");
+        } catch (error) {
+          this.$message.error("登录信息无效，请重新登录");
+          return;
+        }
+        // Namespace retries by account; a different login must not inherit this user's order.
+        const storageKey = "seckill-request:" + userId + ":" + v.id;
+        const knownOrder = sessionStorage.getItem(storageKey + ":order");
+        if (knownOrder) {
+          return axios.get("/orders/" + encodeURIComponent(knownOrder)).then(({data}) => {
+            if (data.status === "CLOSED") {
+              sessionStorage.removeItem(storageKey);
+              sessionStorage.removeItem(storageKey + ":order");
+              sessionStorage.removeItem(storageKey + ":rejected");
+              return this.seckill(v);
+            }
+            this.$message.info("您已有该优惠券订单，请到订单页查看");
+          }).catch(error => this.$message.info("订单状态待确认：" + String(error)));
+
+        }
+        if (sessionStorage.getItem(storageKey + ":rejected")) {
+          sessionStorage.removeItem(storageKey);
+          sessionStorage.removeItem(storageKey + ":rejected");
+        }
+        const previousRequest = sessionStorage.getItem(storageKey);
+        if(!previousRequest && this.isNotBegin(v)){
           this.$message.error("优惠券抢购尚未开始！")
           return;
         }
-        if(this.isEnd(v)){
+        if(!previousRequest && this.isEnd(v)){
           this.$message.error("优惠券抢购已经结束！")
           return;
         }
-        if(v.stock < 1){
-          this.$message.error("库存不足，请刷新再试试！")
-          return;
+        const id = v.id;
+        let requestId = previousRequest;
+        if (!requestId) {
+          requestId = "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c =>
+            (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+          sessionStorage.setItem(storageKey, requestId);
         }
-        let id = v.id;
-        // 秒杀抢购
-        axios.post("/voucher-order/seckill/" + id)
-        .then(({data}) => {
-          // 抢购成功，这里输出订单id，支付功能TODO
-          this.$message.success("抢购成功，订单id：" + data)
-        })
-        .catch(this.$message.error)
+        this.purchaseSubmitting = this.purchaseSubmitting || {};
+        if (this.purchaseSubmitting[storageKey]) return;
+        this.purchaseSubmitting[storageKey] = true;
+        axios.post("/voucher-order/seckill/" + id, null, {headers: {"Idempotency-Key": requestId}})
+          .then(({data}) => {
+            if (this.handlePurchaseResult(data, storageKey)) return;
+            this.$message.info(data.description || "请求已受理，正在处理，请勿重复提交");
+            return this.pollPurchaseRequest(requestId, storageKey, 0);
+          })
+          .catch(error => {
+            this.$message.info(String(error || "请求结果待确认，请稍后查询"));
+            return this.pollPurchaseRequest(requestId, storageKey, 0);
+          })
+          .finally(() => { this.purchaseSubmitting[storageKey] = false; });
+      },
+      handlePurchaseResult(data, storageKey) {
+        // Old confirmed responses remain readable during a stopped-traffic client upgrade.
+        if (typeof data === "string") data = {status: "SUCCEEDED", orderId: data};
+        if (data.status === "SUCCEEDED" && data.orderId) {
+          if (storageKey) sessionStorage.setItem(storageKey + ":order", String(data.orderId));
+          this.$message.success("订单已创建，订单号：" + String(data.orderId));
+          return true;
+        }
+        if (data.status === "REJECTED") {
+          if (storageKey) sessionStorage.setItem(storageKey + ":rejected", "1");
+          this.$message.error(data.description || "本次抢购未成立");
+          return true;
+        }
+        if (data.status === "REVIEW") {
+          this.$message.info("请求正在恢复处理，请稍后查看购买结果");
+          return true;
+        }
+        return false;
+      },
+      pollPurchaseRequest(requestId, storageKey, attempt) {
+        if (this.purchaseDisposed) return Promise.resolve(false);
+        this.purchaseTimers = this.purchaseTimers || {};
+        clearTimeout(this.purchaseTimers[storageKey]);
+        return axios.get("/seckill/requests/" + requestId).then(({data}) => {
+          if (this.purchaseDisposed) return true;
+          return this.handlePurchaseResult(data, storageKey);
+        }).catch(() => false).then(done => {
+          if (done || this.purchaseDisposed) return done;
+          if (attempt >= 14) {
+            this.$message.info("结果仍待确认，请稍后查看购买结果，原请求标识已保留");
+            return false;
+          }
+          this.purchaseTimers[storageKey] = setTimeout(() =>
+            this.pollPurchaseRequest(requestId, storageKey, attempt + 1), Math.min(500 + attempt * 250, 2000));
+          return false;
+        });
+      },
+      querySeckillResult(v, storageKey, fallbackMessage) {
+        if (!storageKey) {
+          try {
+            const payload = readAccessToken().split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            const userId = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "="))).sub;
+            storageKey = "seckill-request:" + userId + ":" + v.id;
+          } catch (error) { this.$message.error("请先登录"); return Promise.resolve(false); }
+        }
+        const requestId = sessionStorage.getItem(storageKey);
+        if (requestId) return this.pollPurchaseRequest(requestId, storageKey, 0);
+        // Another device or a cleared session can still recover an existing order by voucher.
+        return axios.get("/voucher-order/seckill/" + v.id + "/result").then(({data}) => {
+          if (this.handlePurchaseResult(data, storageKey)) return true;
+          this.$message.info(fallbackMessage || data.description);
+          return false;
+        }).catch(() => {
+          this.$message.info("购买结果暂时无法确认，请稍后查询");
+          return false;
+        });
+      },
+      pollSeckillOrder(orderId, storageKey) {
+        return axios.get("/voucher-order/status/" + orderId).then(({data}) => {
+          if (data.status === "SUCCEEDED") {
+            this.$message.success("订单已创建，订单号：" + String(data.orderId));
+          } else {
+            // Drop only the unresolved order handle; retain the request key for a safe retry.
+            sessionStorage.removeItem(storageKey + ":order");
+            this.$message.info(data.description);
+          }
+        }).catch(() => {
+          this.$message.info("暂时无法查询，请稍后查看购买结果，原请求标识已保留");
+        });
       }
     }
   })

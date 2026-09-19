@@ -51,6 +51,10 @@ class VoucherServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().doAnswer(call -> { ((Runnable)call.getArgument(0)).run(); return null; })
+                .when(cacheInvalidationPublisher).invalidateLocal(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.lenient().doAnswer(call -> { ((Runnable)call.getArgument(1)).run(); return null; })
+                .when(cacheInvalidationPublisher).putIfUnchanged(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any());
         SeckillVoucherCreateValidationChain validationChain = new SeckillVoucherCreateValidationChain(List.of(
                 new SeckillVoucherRequiredValidator(),
                 new SeckillVoucherStockValidator(),
@@ -61,7 +65,7 @@ class VoucherServiceImplTest {
                 cacheClient,
                 voucherListLocalCache,
                 validationChain,
-                cacheInvalidationPublisher));
+                cacheInvalidationPublisher, org.mockito.Mockito.mock(com.hmdp.merchant.MerchantAccess.class), org.mockito.Mockito.mock(com.hmdp.cache.CatalogCacheTasks.class)));
         ReflectionTestUtils.setField(voucherService, "baseMapper", voucherMapper);
     }
 
@@ -73,7 +77,7 @@ class VoucherServiceImplTest {
         boolean saved = voucherService.save(voucher);
 
         assertThat(saved).isTrue();
-        verify(stringRedisTemplate).delete(RedisConstants.CACHE_VOUCHER_LIST_KEY + voucher.getShopId());
+
         verify(voucherListLocalCache).invalidate(voucher.getShopId());
         verify(cacheInvalidationPublisher).publishVoucherListInvalidation(voucher.getShopId(), "voucher_list_changed");
     }
@@ -118,6 +122,9 @@ class VoucherServiceImplTest {
         voucher.setId(1L);
         voucher.setShopId(1L);
         voucher.setStock(10);
+        voucher.setTitle("测试券");
+        voucher.setPayValue(500L);
+        voucher.setActualValue(1000L);
         voucher.setBeginTime(LocalDateTime.now().plusHours(1));
         voucher.setEndTime(LocalDateTime.now().plusHours(2));
         return voucher;

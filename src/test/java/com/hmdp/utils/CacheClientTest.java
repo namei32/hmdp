@@ -1,104 +1,35 @@
 package com.hmdp.utils;
 
-import cn.hutool.json.JSONUtil;
+import com.hmdp.cache.CacheBusyException;
 import com.hmdp.entity.Shop;
-import org.junit.jupiter.api.BeforeEach;
+import com.hmdp.monitoring.HmdpMetrics;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-@ExtendWith(MockitoExtension.class)
 class CacheClientTest {
-
-    private CacheClient cacheClient;
-
-    @Mock
-    private StringRedisTemplate stringRedisTemplate;
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-
-    @BeforeEach
-    void setUp() {
-        cacheClient = new CacheClient(stringRedisTemplate);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+    @Test @SuppressWarnings("unchecked")
+    void timeoutMustNotReportAnExistingShopAsMissing() {
+        var redis=mock(StringRedisTemplate.class);
+        ValueOperations<String,String> values=mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(),anyString(),anyLong(),any())).thenReturn(false);
+        var fallback=mock(java.util.function.Function.class);
+        var cache=new CacheClient(redis,mock(HmdpMetrics.class));
+        assertThatThrownBy(()->cache.queryWithMutex("cache:shop:",1L,Shop.class,fallback,30L,TimeUnit.MINUTES))
+                .isInstanceOf(CacheBusyException.class);
+        verifyNoInteractions(fallback);
     }
-
-    @Test
-    void queryWithMutex_shouldDoubleCheckCacheAfterLockBeforeLoadingDatabase() {
-        String cacheKey = RedisConstants.CACHE_SHOP_KEY + 1L;
-        String lockKey = RedisConstants.LOCK_CACHE_REBUILD_KEY + cacheKey;
-        Shop shop = new Shop().setId(1L).setName("海底捞");
-        AtomicInteger dbLoads = new AtomicInteger();
-
-        when(valueOperations.get(cacheKey)).thenReturn(null, null);
-        when(valueOperations.setIfAbsent(
-                eq(lockKey),
-                eq("1"),
-                eq(RedisConstants.CACHE_REBUILD_LOCK_TTL),
-                eq(TimeUnit.SECONDS))).thenReturn(true);
-
-        Shop result = cacheClient.queryWithMutex(
-                RedisConstants.CACHE_SHOP_KEY,
-                1L,
-                Shop.class,
-                id -> {
-                    dbLoads.incrementAndGet();
-                    return shop;
-                },
-                RedisConstants.CACHE_SHOP_TTL,
-                TimeUnit.MINUTES);
-
-        assertThat(result).isSameAs(shop);
-        assertThat(dbLoads).hasValue(1);
-        verify(valueOperations, times(2)).get(cacheKey);
-        verify(valueOperations).set(eq(cacheKey), eq(JSONUtil.toJsonStr(shop)),
-                eq(RedisConstants.CACHE_SHOP_TTL), eq(TimeUnit.MINUTES));
-        verify(stringRedisTemplate).delete(lockKey);
-    }
-
-    @Test
-    void queryWithMutex_shouldReadCacheAgainWhenAnotherThreadIsRebuilding() {
-        String cacheKey = RedisConstants.CACHE_SHOP_KEY + 2L;
-        String lockKey = RedisConstants.LOCK_CACHE_REBUILD_KEY + cacheKey;
-        Shop shop = new Shop().setId(2L).setName("喜茶");
-        AtomicInteger dbLoads = new AtomicInteger();
-
-        when(valueOperations.get(cacheKey)).thenReturn(null, JSONUtil.toJsonStr(shop));
-        when(valueOperations.setIfAbsent(
-                eq(lockKey),
-                eq("1"),
-                eq(RedisConstants.CACHE_REBUILD_LOCK_TTL),
-                eq(TimeUnit.SECONDS))).thenReturn(false);
-
-        Shop result = cacheClient.queryWithMutex(
-                RedisConstants.CACHE_SHOP_KEY,
-                2L,
-                Shop.class,
-                id -> {
-                    dbLoads.incrementAndGet();
-                    return new Shop().setId(id).setName("should-not-load");
-                },
-                RedisConstants.CACHE_SHOP_TTL,
-                TimeUnit.MINUTES);
-
-        assertThat(result.getId()).isEqualTo(2L);
-        assertThat(result.getName()).isEqualTo("喜茶");
-        assertThat(dbLoads).hasValue(0);
-        verify(valueOperations, times(2)).get(cacheKey);
-        verify(valueOperations, never()).set(eq(cacheKey), org.mockito.ArgumentMatchers.anyString(),
-                eq(RedisConstants.CACHE_SHOP_TTL), eq(TimeUnit.MINUTES));
+    @Test @SuppressWarnings("unchecked")
+    void onlyAnExplicitNegativeCacheMeansNotFound() {
+        var redis=mock(StringRedisTemplate.class);
+        ValueOperations<String,String> values=mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get("cache:shop:1")).thenReturn("");
+        var cache=new CacheClient(redis,mock(HmdpMetrics.class));
+        assertThat(cache.queryWithMutex("cache:shop:",1L,Shop.class,id->{throw new AssertionError("unexpected DB");},30L,TimeUnit.MINUTES)).isNull();
     }
 }

@@ -1,0 +1,413 @@
+[
+  {
+    "suite": "com.hmdp.ai.conversation.ConversationServiceTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "getConversationForUserShouldLoadFromDatabaseWhenCacheMisses",
+      "deleteConversationShouldSkipRedisDeleteWhenUserDoesNotOwnIt",
+      "createConversationShouldPersistLoggedUserAndCacheContext",
+      "anonymousConversationShouldOnlyUseRedisCache",
+      "saveConversationShouldOnlyInsertMissingMessagesAndUpdateSummary",
+      "getConversationForUserShouldRejectDifferentOwnerFromCache"
+    ]
+  },
+  {
+    "suite": "com.hmdp.ai.service.HmdpCustomerToolsTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "executeShouldReturnStructuredErrorWhenToolIsMissing",
+      "executeShouldReturnStructuredErrorWhenToolReturnsFailure",
+      "executeShouldReturnStructuredErrorWhenToolThrowsException"
+    ]
+  },
+  {
+    "suite": "com.hmdp.ai.tool.ToolRegistryTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "initShouldRegisterValidBusinessTools",
+      "registerShouldIgnoreInvalidBusinessTools"
+    ]
+  },
+  {
+    "suite": "com.hmdp.auth.JwtTokenServiceTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "createAccessTokenShouldBeParsedBackToUser"
+    ]
+  },
+  {
+    "suite": "com.hmdp.cache.CacheFencingIntegrationTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "localInvalidationPreventsAnOldReadFromRefillingL1",
+      "oldLeaseOwnerCannotFillOrDeleteNewOwnersLock",
+      "concurrentColdReadsCoalesceAndReturnRealData",
+      "invalidationDuringReadFencesStaleRefill"
+    ]
+  },
+  {
+    "suite": "com.hmdp.cache.CacheInvalidationSubscriberTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "invalidateShouldEvictVoucherListLocalCache",
+      "invalidateShouldEvictShopLocalCache"
+    ]
+  },
+  {
+    "suite": "com.hmdp.canal.CanalWriteAfterQueryServiceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "handle_shouldRouteVoucherInvalidationByDatabaseSnapshotInsteadOfBinlogColumns",
+      "handle_shouldPublishShopChangeAfterQueryingCurrentDatabaseRow"
+    ]
+  },
+  {
+    "suite": "com.hmdp.messaging.BlogEventProducerTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "publishAfterCommit_shouldDelegateToOutboxForBackwardCompatibility",
+      "enqueue_shouldSaveBlogPublishedEventToOutbox"
+    ]
+  },
+  {
+    "suite": "com.hmdp.messaging.BlogLikedEventProducerTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "publishAfterCommit_shouldDeferSendUntilCommit",
+      "publishAfterCommit_shouldSendImmediatelyWithoutTransaction"
+    ]
+  },
+  {
+    "suite": "com.hmdp.messaging.BlogPublishedConsumerTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "handleBlogPublished_shouldSkipWhenNoFollowers",
+      "handleBlogPublished_shouldFanOutToFollowerFeeds"
+    ]
+  },
+  {
+    "suite": "com.hmdp.messaging.MessageOutboxDispatcherTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "publishDueMessagesByLocalScheduler_shouldSkipWhenLocalSchedulerDisabled",
+      "publishDueMessages_shouldSendSeckillOrderAndMarkSent",
+      "publishDueMessages_shouldDeserializeAndSendDatabaseChangeNotification",
+      "publishDueMessages_shouldMarkPermanentPayloadFailureDead",
+      "publishDueMessages_shouldMarkFailedWhenSendFails",
+      "publishDueMessages_shouldRetrySynchronousSendFailureAndContinueClaimedBatch"
+    ]
+  },
+  {
+    "suite": "com.hmdp.purchase.PurchaseApplicationTest",
+    "tests": 9,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "uncertainSendDoesNotReturnAccepted",
+      "backlogRejectsBeforeReservation",
+      "terminalResultWorksWhileRedisAndKafkaAreOffline",
+      "redisFailureDoesNotPublish",
+      "duplicateBuyerIsFilteredBeforeKafka",
+      "queryIsUserScopedAndDltIsNotBusinessRejection",
+      "unknownOnSendTimeoutKeepsReservation",
+      "requestIdentityCannotChangeVoucher",
+      "acceptedOnlyAfterBrokerAcknowledgementWithoutSynchronousOrderCreation"
+    ]
+  },
+  {
+    "suite": "com.hmdp.purchase.PurchaseConsumerTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "failedTransactionCannotCommitOffset",
+      "failedDltPublicationIsNotTreatedAsRecovery",
+      "offsetFollowsCompletedTransactionAndDltFollowsDurableSave"
+    ]
+  },
+  {
+    "suite": "com.hmdp.purchase.PurchaseProcessorIntegrationTest",
+    "tests": 12,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "failureAfterEventInsertRollsBackRequestStockOrderAndEvent",
+      "lostAcknowledgementReplaysCommittedResult",
+      "tenReservedBuyersCreateTenOrdersWithoutOverselling",
+      "expiredQueueRequestHasDurableRejectionAndNoStockChange",
+      "rejectedRequestDoesNotBecomeSuccessfulAfterRestock",
+      "migrationCanBeAppliedAgainWithoutDeletingRequests",
+      "sameMessageConcurrentReplayDeductsOnce",
+      "admittedBeforeEndCanBeProcessedAfterEnd",
+      "requestCannotBeReboundToAnotherVoucher",
+      "expiredUsePeriodDoesNotCreateAnUnpayableOrder",
+      "unrelatedOrderIdConflictIsNotReportedAsSuccess",
+      "differentRequestIdsForSameBuyerStillReturnOneOrder"
+    ]
+  },
+  {
+    "suite": "com.hmdp.purchase.ReservationChainIntegrationTest",
+    "tests": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "oldRejectedIdentityRetriedInNewGenerationCannotLeakANewHold",
+      "sameRequestReservesOnceAndDifferentRequestCannotStealQualification",
+      "senderCrashAfterLeaseIsReclaimedAndOldAcknowledgementIsFenced",
+      "cancelAndCreateRaceHaveOneDurableWinner",
+      "redisLossStopsAdmissionAndRecoveryFencesUnbuiltOldMessages",
+      "committingOrderWinsOverRequestAbortWithoutReleasingItsInventory",
+      "snapshotAlreadyContainingClosedOrderDoesNotDoubleReturnStock",
+      "closeThenRebuyAndOldCallbacksCannotReleaseNewReservation",
+      "wrongRedisKeyTypeIsDetectedBeforeInventoryMutation",
+      "missingReservationCannotAuthorizeBlindStockIncrement",
+      "oldConfirmCannotResurrectReleasedReservation",
+      "eightyConcurrentBuyersReceiveExactlyTenPermitsAndTenCommittedOrders",
+      "durableCancellationReleasesOnceAndLateKafkaDeliveryCannotCreateOrder",
+      "concurrentColdInitializationDoesNotPauseWinningGeneration",
+      "corruptedUserKeyCannotPartiallyIncrementStockDuringRelease",
+      "incrementalMigrationPreservesExistingOrdersAndAllowsClosedOrderRebuy",
+      "transactionRollbackRetainsRedisHoldAndWholeTransactionCanRetry",
+      "lostProducerAckRetainsTaskForSameIdentityRetry",
+      "mismatchedInventoryPausesActivityInsteadOfResellingPhantomPermit",
+      "expiredRequestIsTerminatedBeforeReleaseAndLateReplayStaysRejected",
+      "missingUserIndexIsDetectedByInventoryConservation",
+      "changedRedisProcessIdentityRequiresFencedRecoveryEvenWhenKeysSurvive",
+      "releaseAppliedButDatabaseAcknowledgementLostIsIdempotent"
+    ]
+  },
+  {
+    "suite": "com.hmdp.ratelimit.aspect.NoRepeatSubmitAspectTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "around_shouldRejectWhenSuccessMarkerExists",
+      "around_shouldReleaseImmediatelyWhenExceptionIsConfiguredRetryable",
+      "around_shouldProceedAndWriteSuccessMarker",
+      "around_shouldRejectWhenProcessingLockIsBusy",
+      "around_shouldKeepUncertaintyMarkerWhenExceptionIsThrown",
+      "around_shouldReleaseProcessingLockForBusinessFailure"
+    ]
+  },
+  {
+    "suite": "com.hmdp.seckill.SeckillOrderApplicationTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "missingResultIsUnknownAndForeignOrderIsHidden",
+      "redisFailureDoesNotFallThroughToUnboundedDatabaseWork",
+      "saturatedAdmissionReturnsBusyWithoutWaitingForDatabaseConnection",
+      "invalidRequestNeverTouchesInfrastructure",
+      "soldOutAndKnownBuyerNeverQueryDatabase",
+      "wakeupFailureCannotChangeCommittedSuccessToUnknown"
+    ]
+  },
+  {
+    "suite": "com.hmdp.seckill.SeckillOrderIntegrationTest",
+    "tests": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "responseLostAfterCommitIsResolvedByBusinessKeyAndNeverRefunded",
+      "actualKafkaReceivesOnlyCommittedOrderCreatedFacts",
+      "stalePositiveMetadataCannotBypassDatabaseActivityWindow",
+      "lostCacheAcknowledgementAndReplayAreIdempotent",
+      "unavailableInventoryRollsBackInsertedPurchaseQualification",
+      "unrelatedOrderIdCollisionDoesNotBecomeFalseSuccess",
+      "responseIsReturnedOnlyAfterStockOrderAndEventCommit",
+      "failedCacheDeliveryRemainsRetryableWithoutChangingOrder",
+      "delayedSnapshotCannotOverwriteNewerStockIncludingBigintVersions",
+      "cachedSoldoutDoesNotHitDatabase",
+      "expiredActivityCannotCommitEvenWhenRedisAllowsIt",
+      "cancellingConfirmedOrUnknownRequestNeverReleasesInventory",
+      "kafkaOutageCannotDelayOrderCommitOrCacheSync",
+      "startupRejectsUndrainedOldTasks",
+      "concurrentBuyersNeverOversellAndEachOrderHasExactlyOneEvent",
+      "replayAfterCacheDeletionHydratesCurrentStockInsteadOfOldDelta",
+      "retriesContinuePastEightFailuresAndRecover",
+      "resultLookupWorksAfterCacheLossAndSelloutWithoutKnowingOrderId",
+      "stalePublisherCallbackCannotAcknowledgeANewerLease",
+      "admissionTokensDoNotReserveAnyBusinessStock",
+      "concurrentDifferentRequestIdsForOneUserReturnSameOrder",
+      "failureAfterOutboxInsertRollsBackAllThreeWrites",
+      "startupRejectsMissingBusinessUniqueConstraint"
+    ]
+  },
+  {
+    "suite": "com.hmdp.seckill.SeckillWiringTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "lifecycleOutboxUsesDedicatedScheduler"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.MessageOutboxServiceTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "enqueueShouldFailWhenDatabaseInsertReturnsFalse",
+      "enqueueShouldCreateRetryableInitMessage",
+      "failureShouldBecomeDeadAfterMaximumRetries"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.SeckillOrderConsistencyServiceTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "compensationShouldCarryOrderIdentityAndRefusePersistedOrder",
+      "illegalPendingStateTransitionShouldBeRejected"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.SeckillOrderReconciliationJobTest",
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "reconcileByLocalSchedulerShouldSkipWhenLocalSchedulerDisabled",
+      "reconcilePendingOrdersShouldMarkPersistedWhenDatabaseOrderExists",
+      "reconcilePendingOrdersShouldNotCompensateSentMessageStillWaitingForConsumption",
+      "reconcilePendingOrdersShouldRequeueUnsentOutboxWhenDatabaseOrderIsMissing",
+      "reconcilePendingOrdersShouldCompensateWhenDatabaseAndOutboxAreMissing",
+      "reconcileStaleOutboxMessagesShouldRequeueMessages"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.impl.ShopServiceImplTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "queryShopById_shouldBackfillLocalCacheAfterRedisHit",
+      "update_shouldInvalidateRedisAndLocalCache",
+      "queryShopById_shouldReturnLocalCacheBeforeRedis",
+      "queryShopById_shouldBypassLocalCacheWhenDisabled"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.impl.VoucherOrderServiceImplTest",
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "allOrderEntrypointsUseDurableProtocol"
+    ]
+  },
+  {
+    "suite": "com.hmdp.service.impl.VoucherServiceImplTest",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "save_shouldEvictVoucherListCacheAfterSuccessfulSave",
+      "addSeckillVoucher_shouldThrowWhenVoucherArgumentsInvalid",
+      "addSeckillVoucher_shouldThrowWhenSeckillVoucherSaveFails",
+      "addSeckillVoucher_shouldThrowWhenVoucherSaveFails"
+    ]
+  },
+  {
+    "suite": "com.hmdp.sharding.CouponTemplateShardingAlgorithmTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "doSharding_shouldSpreadContinuousMerchantIdsAcrossTargets",
+      "doSharding_shouldReturnStableTargetForSameMerchant"
+    ]
+  },
+  {
+    "suite": "com.hmdp.trade.CouponLifecycleHttpTest",
+    "tests": 20,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "staffCanRedeemButCannotManageMerchantCatalog",
+      "kafkaAcceptedRequestSurvivesStoppedConsumerAndDoesNotReserveStock",
+      "newCatalogChangeCannotBeAcknowledgedByAnOldLease",
+      "concurrentPaymentAndCloseHaveExactlyOneWinnerAndResolveMoney",
+      "fortyConcurrentColdCacheReadsExecuteOneActualMysqlQuery",
+      "unsignedCallbackCannotPayAndMissingCallbackIsRecoveredFromGateway",
+      "completeHttpPublishBuyPayRedeemUsesSnapshotsAndThreeEvents",
+      "concurrentRedemptionProducesOneAuditRecordAndOneEvent",
+      "malformedKafkaMessageIsDurablyQuarantined",
+      "demoScriptRunsEntireHttpLifecycle",
+      "timeoutReturnsStockOnceAndSameUserCanBuyAgain",
+      "oneHundredHttpBuyersForFiftyCouponsProduceReproducibleLatencyEvidence",
+      "delayedSignedPaymentAfterClosureCreatesAndCompletesRefund",
+      "mockPaymentSwitchPreventsProviderMutation",
+      "failedOrderGoesToDltAndOwnerCanReplayAfterRepairWithoutChangingRequest",
+      "anonymousAndCrossMerchantWritesAndForeignOrdersAreRejected",
+      "unpaidAndExpiredCouponsCannotBeRedeemed",
+      "signedAmountMismatchDoesNotChangeOrderAndValidProviderFactStillRecovers",
+      "ownerCanRecoverLostRedisStateAndOldQueuedRequestIsFenced",
+      "refundAckLossRetriesSameProviderOperationWithoutDoubleRefund"
+    ]
+  },
+  {
+    "suite": "com.hmdp.utils.CacheClientTest",
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "timeoutMustNotReportAnExistingShopAsMissing",
+      "onlyAnExplicitNegativeCacheMeansNotFound"
+    ]
+  }
+]

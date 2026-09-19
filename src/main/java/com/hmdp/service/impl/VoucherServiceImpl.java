@@ -3,6 +3,9 @@ package com.hmdp.service.impl;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.hmdp.cache.CacheInvalidationPublisher;
+import com.hmdp.cache.CatalogCacheTasks;
+import com.hmdp.merchant.MerchantAccess;
+import com.hmdp.trade.TradeException;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.Voucher;
@@ -20,10 +23,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -38,6 +39,8 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
     private final Cache<Long, List<Voucher>> voucherListLocalCache;
     private final SeckillVoucherCreateValidationChain seckillVoucherCreateValidationChain;
     private final CacheInvalidationPublisher cacheInvalidationPublisher;
+    private final MerchantAccess merchantAccess;
+    private final CatalogCacheTasks cacheTasks;
 
     public VoucherServiceImpl(
             ISeckillVoucherService seckillVoucherService,
@@ -45,17 +48,26 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
             CacheClient cacheClient,
             @Qualifier("voucherListLocalCache") Cache<Long, List<Voucher>> voucherListLocalCache,
             SeckillVoucherCreateValidationChain seckillVoucherCreateValidationChain,
-            CacheInvalidationPublisher cacheInvalidationPublisher) {
+            CacheInvalidationPublisher cacheInvalidationPublisher, MerchantAccess merchantAccess, CatalogCacheTasks cacheTasks) {
         this.seckillVoucherService = seckillVoucherService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.cacheClient = cacheClient;
         this.voucherListLocalCache = voucherListLocalCache;
         this.seckillVoucherCreateValidationChain = seckillVoucherCreateValidationChain;
         this.cacheInvalidationPublisher = cacheInvalidationPublisher;
+        this.merchantAccess = merchantAccess;
+        this.cacheTasks = cacheTasks;
     }
 
     @Override
+    @Transactional
     public boolean save(Voucher voucher) {
+        merchantAccess.requireManage(voucher.getShopId());
+        if (voucher.getTitle()==null || voucher.getTitle().isBlank() || voucher.getTitle().length()>255
+                || voucher.getPayValue()==null || voucher.getPayValue()<=0 || voucher.getPayValue()>100_000_000L
+                || voucher.getActualValue()==null || voucher.getActualValue()<voucher.getPayValue())
+            throw new TradeException(400,"优惠券标题或金额无效");
+        voucher.setId(null); voucher.setCreateTime(null); voucher.setUpdateTime(null); voucher.setStatus(1);
         boolean saved = super.save(voucher);
         if (saved) {
             handleVoucherListCacheEvict(voucher.getShopId());
@@ -69,6 +81,7 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
             return Result.fail("shopId is invalid");
         }
 
+        long cacheEpoch=cacheInvalidationPublisher.epoch();
         List<Voucher> local = voucherListLocalCache.getIfPresent(shopId);
         if (local != null) {
             return Result.ok(local);
@@ -88,7 +101,8 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
         if (vouchers == null) {
             vouchers = Collections.emptyList();
         }
-        voucherListLocalCache.put(shopId, vouchers);
+        List<Voucher> result=vouchers;
+        cacheInvalidationPublisher.putIfUnchanged(cacheEpoch,()->voucherListLocalCache.put(shopId,result));
 
 
         return Result.ok(vouchers);
@@ -98,6 +112,12 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
     @Transactional
     public boolean addSeckillVoucher(Voucher voucher) {
         seckillVoucherCreateValidationChain.validate(voucher);
+        merchantAccess.requireManage(voucher.getShopId());
+        voucher.setType(1);
+        LocalDateTime useBegin= voucher.getUseBeginTime()==null?voucher.getBeginTime():voucher.getUseBeginTime();
+        LocalDateTime useEnd= voucher.getUseEndTime()==null?voucher.getEndTime().plusDays(7):voucher.getUseEndTime();
+        if (!useEnd.isAfter(useBegin) || useEnd.isBefore(voucher.getEndTime()))
+            throw new TradeException(400,"优惠券使用期限无效");
 
         Integer stock = voucher.getStock();
         LocalDateTime beginTime = voucher.getBeginTime();
@@ -110,6 +130,9 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
         SeckillVoucher seckillVoucher = new SeckillVoucher();
         seckillVoucher.setVoucherId(voucher.getId());
         seckillVoucher.setStock(stock);
+        seckillVoucher.setTotalStock(stock);
+        seckillVoucher.setUseBeginTime(useBegin);
+        seckillVoucher.setUseEndTime(useEnd);
         seckillVoucher.setBeginTime(beginTime);
         seckillVoucher.setEndTime(endTime);
         boolean seckillSaved = seckillVoucherService.save(seckillVoucher);
@@ -117,54 +140,21 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
             throw new RuntimeException("seckill voucher save failed");
         }
 
-        // Update cache only after the database transaction commits.
-        handleRedisStockWarmup(voucher.getId(), stock, beginTime, endTime);
+        // The confirmed-order admission cache loads metadata lazily from the committed row.
 
         return true;
-    }
-
-    /**
-     * Warm up seckill stock in Redis after commit.
-     */
-    private void handleRedisStockWarmup(
-            Long voucherId,
-            Integer stock,
-            LocalDateTime beginTime,
-            LocalDateTime endTime) {
-        String key = RedisConstants.SECKILL_STOCK_KEY + voucherId;
-        String value = stock.toString();
-        String metaKey = RedisConstants.SECKILL_META_KEY + voucherId;
-        ZoneId zoneId = ZoneId.systemDefault();
-        Map<String, String> metadata = Map.of(
-                RedisConstants.SECKILL_META_BEGIN_TIME_FIELD,
-                String.valueOf(beginTime.atZone(zoneId).toInstant().toEpochMilli()),
-                RedisConstants.SECKILL_META_END_TIME_FIELD,
-                String.valueOf(endTime.atZone(zoneId).toInstant().toEpochMilli()));
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    stringRedisTemplate.opsForValue().set(key, value);
-                    stringRedisTemplate.opsForHash().putAll(metaKey, metadata);
-                }
-            });
-        } else {
-            stringRedisTemplate.opsForValue().set(key, value);
-            stringRedisTemplate.opsForHash().putAll(metaKey, metadata);
-        }
     }
 
     private void handleVoucherListCacheEvict(Long shopId) {
         if (shopId == null) {
             return;
         }
-        String key = RedisConstants.CACHE_VOUCHER_LIST_KEY + shopId;
+        cacheTasks.request("voucher_list",shopId);
 
         Runnable evict = () -> {
-            stringRedisTemplate.delete(key);
-            voucherListLocalCache.invalidate(shopId);
-            cacheInvalidationPublisher.publishVoucherListInvalidation(shopId, "voucher_list_changed");
+            cacheInvalidationPublisher.invalidateLocal(() -> voucherListLocalCache.invalidate(shopId));
+            try { cacheInvalidationPublisher.publishVoucherListInvalidation(shopId, "voucher_list_changed"); }
+            catch (RuntimeException ignored) { /* A durable task remains pending. */ }
         };
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

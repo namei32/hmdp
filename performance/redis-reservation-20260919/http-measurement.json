@@ -1,0 +1,22 @@
+{
+  "scenario": "single local broker; warm activity; 100 unique buyers, 20 HTTP workers, 50 coupons; no payment",
+  "measuredAt": "2026-09-19T09:12:34.420141Z",
+  "buyers": 100,
+  "workers": 20,
+  "stock": 50,
+  "orders": 50,
+  "oversold": 0,
+  "apiAllRequestsMillis": {
+    "p99": 30.141625,
+    "p50": 11.212584,
+    "p95": 25.457625
+  },
+  "submitToObservedCommittedOrderMillis": {
+    "p99": 174.656334,
+    "p50": 100.494084,
+    "p95": 157.436083
+  },
+  "observationIntervalMillis": 10,
+  "scenarioElapsedMillis": 306.723042,
+  "warning": "A short correctness scenario, not sustainable QPS/TPS. Terminal latency includes database polling delay."
+}

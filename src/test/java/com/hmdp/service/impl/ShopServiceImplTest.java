@@ -2,8 +2,10 @@ package com.hmdp.service.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.hmdp.cache.CacheInvalidationPublisher;
+import com.hmdp.config.CacheProperties;
 import com.hmdp.dto.Result;
 import com.hmdp.entity.Shop;
+import com.hmdp.monitoring.HmdpMetrics;
 import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.RedisConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,32 +46,65 @@ class ShopServiceImplTest {
     private RBloomFilter<Long> bloomFilter;
     @Mock
     private CacheInvalidationPublisher cacheInvalidationPublisher;
+    @Mock
+    private CacheProperties cacheProperties;
+    @Mock
+    private HmdpMetrics hmdpMetrics;
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().doAnswer(call -> { ((Runnable)call.getArgument(0)).run(); return null; })
+                .when(cacheInvalidationPublisher).invalidateLocal(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.lenient().doAnswer(call -> { ((Runnable)call.getArgument(1)).run(); return null; })
+                .when(cacheInvalidationPublisher).putIfUnchanged(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any());
         shopService = org.mockito.Mockito.spy(new ShopServiceImpl(
                 stringRedisTemplate,
                 cacheClient,
                 redissonClient,
                 shopLocalCache,
-                cacheInvalidationPublisher));
+                cacheInvalidationPublisher,
+                cacheProperties,
+                hmdpMetrics, org.mockito.Mockito.mock(com.hmdp.merchant.MerchantAccess.class), org.mockito.Mockito.mock(com.hmdp.cache.CatalogCacheTasks.class)));
 
         lenient().when(redissonClient.<Long>getBloomFilter(RedisConstants.SHOP_ID_BLOOM_FILTER_KEY))
                 .thenReturn(bloomFilter);
+        lenient().when(bloomFilter.isExists()).thenReturn(true);
+        lenient().when(cacheProperties.isLocalEnabled()).thenReturn(true);
     }
 
     @Test
     void queryShopById_shouldReturnLocalCacheBeforeRedis() {
         Shop shop = new Shop();
         shop.setId(1L);
-        when(bloomFilter.contains(1L)).thenReturn(true);
         when(shopLocalCache.getIfPresent(1L)).thenReturn(shop);
 
         Result result = shopService.queryShopById(1L);
 
         assertThat(result.getSuccess()).isTrue();
         assertThat(result.getData()).isSameAs(shop);
-        verifyNoInteractions(cacheClient);
+        verifyNoInteractions(cacheClient, redissonClient, bloomFilter);
+    }
+
+    @Test
+    void queryShopById_shouldBypassLocalCacheWhenDisabled() {
+        Shop shop = new Shop();
+        shop.setId(1L);
+        when(cacheProperties.isLocalEnabled()).thenReturn(false);
+        when(bloomFilter.contains(1L)).thenReturn(true);
+        when(cacheClient.queryWithMutex(
+                eq(RedisConstants.CACHE_SHOP_KEY),
+                eq(1L),
+                eq(Shop.class),
+                ArgumentMatchers.<Function<Long, Shop>>any(),
+                eq(RedisConstants.CACHE_SHOP_TTL),
+                eq(TimeUnit.MINUTES)
+        )).thenReturn(shop);
+
+        Result result = shopService.queryShopById(1L);
+
+        assertThat(result.getSuccess()).isTrue();
+        assertThat(result.getData()).isSameAs(shop);
+        verifyNoInteractions(shopLocalCache);
     }
 
     @Test
@@ -104,7 +139,7 @@ class ShopServiceImplTest {
 
         assertThat(result.getSuccess()).isTrue();
         verify(shopLocalCache).invalidate(1L);
-        verify(stringRedisTemplate).delete(RedisConstants.CACHE_SHOP_KEY + 1L);
+
         verify(cacheInvalidationPublisher).publishShopInvalidation(1L, "shop_updated");
     }
 }

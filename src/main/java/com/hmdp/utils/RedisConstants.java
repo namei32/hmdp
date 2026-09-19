@@ -13,6 +13,8 @@ public final class RedisConstants {
     /** 缓存重建锁前缀，实际键会继续拼接业务缓存键。 */
     public static final String LOCK_CACHE_REBUILD_KEY = "lock:cache:rebuild:";
     public static final Long CACHE_REBUILD_LOCK_TTL = 10L;
+    public static final long CACHE_REBUILD_WAIT_TIMEOUT_MILLIS = 500L;
+    public static final long CACHE_REBUILD_POLL_INTERVAL_MILLIS = 10L;
     public static final Long LOCAL_SHOP_CACHE_TTL = 10L;
     public static final long LOCAL_SHOP_CACHE_MAX_SIZE = 10_000L;
 

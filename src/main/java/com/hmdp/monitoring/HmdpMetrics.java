@@ -45,6 +45,11 @@ public class HmdpMetrics {
                 .increment(count);
     }
 
+    public void recordShopCacheLookup(String tier) {
+        registry.counter("hmdp.cache.lookups", "cache", "shop", "tier", safe(tier))
+                .increment();
+    }
+
     private void recordOutbox(String topic, String result) {
         registry.counter("hmdp.outbox.messages", "topic", safe(topic), "result", safe(result))
                 .increment();

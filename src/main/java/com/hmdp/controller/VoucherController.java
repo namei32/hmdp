@@ -40,6 +40,7 @@ public class VoucherController {
     @PostMapping
     @NoRepeatSubmit(key = "'voucher:create:' + #voucher.shopId + ':' + #voucher.title", message = "请勿重复提交优惠券")
     public Result addVoucher(@RequestBody Voucher voucher) {
+        voucher.setType(0);
         Long shopId = voucher.getShopId();
         if (shopId == null) {
             return Result.fail("店铺id不能为空");

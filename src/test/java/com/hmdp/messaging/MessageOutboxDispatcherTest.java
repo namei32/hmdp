@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -99,6 +100,31 @@ class MessageOutboxDispatcherTest {
 
         verify(messageOutboxService).markFailed(message);
         verify(hmdpMetrics).recordOutboxFailed(KafkaTopics.BLOG_PUBLISHED);
+    }
+
+    @Test
+    void publishDueMessages_shouldRetrySynchronousSendFailureAndContinueClaimedBatch() {
+        MessageOutbox first = new MessageOutbox()
+                .setId(4L).setTopic(KafkaTopics.BLOG_PUBLISHED).setMessageKey("4")
+                .setPayload("{\"blogId\":4,\"authorId\":2,\"publishedAt\":3}");
+        MessageOutbox second = new MessageOutbox()
+                .setId(5L).setTopic(KafkaTopics.BLOG_PUBLISHED).setMessageKey("5")
+                .setPayload("{\"blogId\":5,\"authorId\":2,\"publishedAt\":3}");
+        when(messageOutboxService.claimDueMessages(100)).thenReturn(List.of(first, second));
+        when(kafkaTemplate.send(eq(KafkaTopics.BLOG_PUBLISHED), eq("4"), any(BlogPublishedEvent.class)))
+                .thenThrow(new org.springframework.kafka.KafkaException("metadata unavailable"));
+        when(messageOutboxService.markFailed(first)).thenReturn(true);
+        when(kafkaTemplate.send(eq(KafkaTopics.BLOG_PUBLISHED), eq("5"), any(BlogPublishedEvent.class)))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        when(messageOutboxService.markSent(second)).thenReturn(true);
+
+        assertDoesNotThrow(() -> dispatcher.publishDueMessages());
+
+        verify(messageOutboxService).markFailed(first);
+        verify(messageOutboxService, never()).markSent(first);
+        verify(messageOutboxService).markSent(second);
+        verify(hmdpMetrics).recordOutboxFailed(KafkaTopics.BLOG_PUBLISHED);
+        verify(hmdpMetrics).recordOutboxSent(KafkaTopics.BLOG_PUBLISHED);
     }
 
     @Test

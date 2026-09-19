@@ -20,15 +20,13 @@ public class MvcConfig implements WebMvcConfigurer {
     };
 
     private static final String[] LOGIN_EXCLUDES = {
-            "/shop/**",
             "/shop-type/**",
             "/blog/hot",
             "/user/code",
             "/user/login",
             "/user/refresh",
             "/user/logout",
-            "/voucher/**",
-            "/upload/**",
+            "/payments/callback",
             "/api/cs/**",
             "/cs/**",
             "/mcp",

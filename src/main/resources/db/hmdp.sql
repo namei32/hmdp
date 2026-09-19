@@ -88,6 +88,7 @@ DROP TABLE IF EXISTS `tb_seckill_voucher`;
 CREATE TABLE `tb_seckill_voucher`  (
   `voucher_id` bigint(20) UNSIGNED NOT NULL COMMENT '关联的优惠券的id',
   `stock` int(8) NOT NULL COMMENT '库存',
+  `stock_version` bigint UNSIGNED NOT NULL DEFAULT 0 COMMENT '库存缓存版本',
   `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `begin_time` timestamp NOT NULL DEFAULT '0000-00-00 00:00:00' COMMENT '生效时间',
   `end_time` timestamp NOT NULL DEFAULT '0000-00-00 00:00:00' COMMENT '失效时间',
@@ -1302,3 +1303,214 @@ CREATE TABLE `message_outbox`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- One immutable ORDER_CREATED event per committed order. Each destination has an
+-- independent retry lease: Kafka outages cannot prevent Redis cache convergence.
+DROP TABLE IF EXISTS seckill_order_outbox;
+CREATE TABLE IF NOT EXISTS seckill_order_outbox (
+  order_id BIGINT NOT NULL PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  voucher_id BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  publish_done_at DATETIME(3),
+  publish_next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  publish_token VARCHAR(36),
+  publish_attempts INT NOT NULL DEFAULT 0,
+  publish_error VARCHAR(500),
+  cache_done_at DATETIME(3),
+  cache_next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  cache_token VARCHAR(36),
+  cache_attempts INT NOT NULL DEFAULT 0,
+  cache_error VARCHAR(500),
+  KEY idx_publish (publish_done_at, publish_next_at, order_id),
+  KEY idx_cache (cache_done_at, cache_next_at, order_id)
+) ENGINE=InnoDB;
+
+-- Coupon lifecycle baseline (fresh databases only).
+DROP TABLE IF EXISTS merchant_account;
+DROP TABLE IF EXISTS merchant_shop_member;
+DROP TABLE IF EXISTS coupon_payment;
+DROP TABLE IF EXISTS coupon_refund;
+DROP TABLE IF EXISTS coupon_redemption;
+DROP TABLE IF EXISTS mock_payment_ledger;
+-- Apply once, after 2026-09-12-seckill-order-outbox.sql, with old writers stopped.
+-- Existing orders retain lifecycle_managed=0: no invented payment deadline or historical price.
+ALTER TABLE tb_seckill_voucher
+  ADD COLUMN total_stock INT NOT NULL DEFAULT 0,
+  ADD COLUMN use_begin_time DATETIME(3) NULL,
+  ADD COLUMN use_end_time DATETIME(3) NULL;
+UPDATE tb_seckill_voucher s SET total_stock=stock+
+  (SELECT COUNT(*) FROM tb_voucher_order o WHERE o.voucher_id=s.voucher_id AND o.status IN (1,2,3));
+
+ALTER TABLE tb_voucher_order
+  ADD COLUMN shop_id BIGINT UNSIGNED NULL,
+  ADD COLUMN title_snapshot VARCHAR(255) NULL,
+  ADD COLUMN rules_snapshot TEXT NULL,
+  ADD COLUMN pay_amount BIGINT UNSIGNED NULL,
+  ADD COLUMN use_begin_time DATETIME(3) NULL,
+  ADD COLUMN use_end_time DATETIME(3) NULL,
+  ADD COLUMN expires_at DATETIME(3) NULL,
+  ADD COLUMN lifecycle_managed TINYINT NOT NULL DEFAULT 0,
+  ADD COLUMN order_version BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN redeem_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  ADD COLUMN closed_reason VARCHAR(32) NULL,
+  ADD COLUMN closed_at DATETIME(3) NULL,
+  ADD UNIQUE KEY uk_redeem_code(redeem_code),
+  ADD KEY idx_close(lifecycle_managed,status,expires_at,id),
+  ADD KEY idx_user_orders(user_id,create_time,id);
+
+ALTER TABLE seckill_order_outbox
+  DROP PRIMARY KEY,
+  ADD COLUMN event_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST,
+  ADD COLUMN event_type VARCHAR(32) NOT NULL DEFAULT 'ORDER_CREATED',
+  ADD COLUMN event_version BIGINT NOT NULL DEFAULT 1,
+  ADD COLUMN order_status INT NOT NULL DEFAULT 1,
+  ADD UNIQUE KEY uk_order_event_version(order_id,event_version);
+
+CREATE TABLE merchant_account (
+  user_id BIGINT NOT NULL PRIMARY KEY,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB;
+CREATE TABLE merchant_shop_member (
+  shop_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  role VARCHAR(16) NOT NULL,
+  PRIMARY KEY(shop_id,user_id),
+  KEY idx_member_user(user_id,shop_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE coupon_payment (
+  payment_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  order_id BIGINT NOT NULL,
+  amount BIGINT NOT NULL,
+  state VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  gateway_trade_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  check_next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  check_attempts INT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_payment_order(order_id),
+  UNIQUE KEY uk_gateway_trade(gateway_trade_no),
+  KEY idx_payment_check(state,check_next_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE coupon_refund (
+  refund_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  payment_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  order_id BIGINT NOT NULL,
+  amount BIGINT NOT NULL,
+  state VARCHAR(16) NOT NULL DEFAULT 'READY',
+  lease_token VARCHAR(36),
+  next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  attempts INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500),
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  completed_at DATETIME(3) NULL,
+  UNIQUE KEY uk_refund_payment(payment_no),
+  KEY idx_refund_due(state,next_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE coupon_redemption (
+  order_id BIGINT NOT NULL PRIMARY KEY,
+  shop_id BIGINT NOT NULL,
+  operator_id BIGINT NOT NULL,
+  redeemed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB;
+
+-- A durable simulation of an external provider. Its transactions are independent
+-- of order transactions so capture/ACK loss and refund retries can be exercised.
+CREATE TABLE mock_payment_ledger (
+  payment_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  trade_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  amount BIGINT NOT NULL,
+  state VARCHAR(16) NOT NULL DEFAULT 'CAPTURED',
+  refund_no VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  captured_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  refunded_at DATETIME(3) NULL,
+  UNIQUE KEY uk_mock_trade(trade_no),
+  UNIQUE KEY uk_mock_refund(refund_no)
+) ENGINE=InnoDB;
+
+DROP TABLE IF EXISTS catalog_cache_task;
+
+CREATE TABLE catalog_cache_task (
+  cache_name VARCHAR(32) NOT NULL,
+  cache_id BIGINT NOT NULL,
+  generation BIGINT NOT NULL DEFAULT 1,
+  applied_generation BIGINT NOT NULL DEFAULT 0,
+  pending TINYINT GENERATED ALWAYS AS (generation > applied_generation) STORED,
+  lease_token VARCHAR(36),
+  next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY(cache_name,cache_id),
+  KEY idx_catalog_due(pending,next_at)
+) ENGINE=InnoDB;
+
+
+-- Kafka purchase request ledger and recoverable dead letters
+-- Additive migration. Stop all old HTTP writers before switching the order creation protocol.
+CREATE TABLE IF NOT EXISTS coupon_purchase_request (
+    user_id BIGINT UNSIGNED NOT NULL,
+    request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    voucher_id BIGINT UNSIGNED NOT NULL,
+    admitted_at BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    order_id BIGINT NULL,
+    reason VARCHAR(64) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    finished_at DATETIME(3) NULL,
+    PRIMARY KEY (user_id,request_id),
+    KEY idx_purchase_voucher(voucher_id,created_at),
+    KEY idx_purchase_order(order_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS coupon_purchase_failure (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    dlt_partition INT NOT NULL,
+    dlt_offset BIGINT NOT NULL,
+    message_key VARCHAR(128) NULL,
+    payload MEDIUMTEXT NULL,
+    source_topic VARCHAR(255) NULL,
+    source_partition VARCHAR(20) NULL,
+    source_offset VARCHAR(32) NULL,
+    error_type VARCHAR(255) NULL,
+    user_id BIGINT NULL,
+    voucher_id BIGINT NULL,
+    request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    replayed_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_purchase_dlt(dlt_partition,dlt_offset),
+    KEY idx_purchase_review(user_id,request_id,replayed_at),
+    KEY idx_purchase_failure_voucher(voucher_id,id)
+) ENGINE=InnoDB;
+
+-- Apply once after 2026-09-18-kafka-purchase.sql, with all old purchase writers stopped.
+-- Closed orders release qualification; paid/used/refund-history orders remain disqualifying.
+ALTER TABLE tb_voucher_order
+  DROP INDEX uk_user_voucher,
+  ADD COLUMN active_user_id BIGINT UNSIGNED GENERATED ALWAYS AS
+    (CASE WHEN status <> 4 THEN user_id ELSE NULL END) STORED,
+  ADD UNIQUE KEY uk_user_voucher(active_user_id,voucher_id);
+ALTER TABLE coupon_purchase_request ADD COLUMN reservation_epoch BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE coupon_reservation_activity (
+  voucher_id BIGINT NOT NULL PRIMARY KEY,
+  epoch BIGINT NOT NULL DEFAULT 1,
+  state VARCHAR(16) NOT NULL DEFAULT 'NEW',
+  baseline_event_id BIGINT NOT NULL DEFAULT 0,
+  reason VARCHAR(255) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB;
+CREATE TABLE coupon_reservation_outbox (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  voucher_id BIGINT NOT NULL,
+  epoch BIGINT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  next_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  done_at DATETIME(3) NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  last_error VARCHAR(500) NULL,
+  UNIQUE KEY uk_reservation_release(user_id,request_id,voucher_id,epoch),
+  KEY idx_reservation_due(done_at,next_at,id)
+) ENGINE=InnoDB;

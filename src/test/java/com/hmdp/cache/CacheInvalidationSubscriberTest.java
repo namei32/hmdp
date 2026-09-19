@@ -26,7 +26,7 @@ class CacheInvalidationSubscriberTest {
 
     @BeforeEach
     void setUp() {
-        subscriber = new CacheInvalidationSubscriber(shopLocalCache, voucherListLocalCache);
+        subscriber = new CacheInvalidationSubscriber(shopLocalCache, voucherListLocalCache, new CacheInvalidationPublisher(org.mockito.Mockito.mock(org.springframework.data.redis.core.StringRedisTemplate.class)));
     }
 
     @Test

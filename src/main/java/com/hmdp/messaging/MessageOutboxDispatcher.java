@@ -74,7 +74,15 @@ public class MessageOutboxDispatcher {
             return;
         }
 
-        CompletableFuture<?> future = kafkaTemplate.send(message.getTopic(), message.getMessageKey(), payload);
+        CompletableFuture<?> future;
+        try {
+            future = kafkaTemplate.send(message.getTopic(), message.getMessageKey(), payload);
+        } catch (RuntimeException ex) {
+            // Metadata lookup/serialization can fail before send returns a future.
+            // Register the retry and continue with the rest of the claimed batch.
+            handleSendFailure(message, ex);
+            return;
+        }
         future.whenComplete((result, ex) -> {
             if (ex == null) {
                 if (!messageOutboxService.markSent(message)) {
@@ -88,17 +96,21 @@ public class MessageOutboxDispatcher {
                         message.getId(), message.getTopic(), message.getMessageKey());
                 return;
             }
-            log.error("outbox message send failed, id={}, topic={}, key={}",
-                    message.getId(), message.getTopic(), message.getMessageKey(), ex);
-            hmdpMetrics.recordOutboxFailed(message.getTopic());
-            if (!messageOutboxService.markFailed(message)) {
-                log.warn("ignore stale outbox failure callback, id={}, topic={}, key={}",
-                        message.getId(), message.getTopic(), message.getMessageKey());
-            } else if (MessageOutboxStatus.DEAD.equals(message.getStatus())) {
-                log.error("outbox message exhausted retries and is now DEAD, id={}, topic={}, key={}",
-                        message.getId(), message.getTopic(), message.getMessageKey());
-            }
+            handleSendFailure(message, ex);
         });
+    }
+
+    private void handleSendFailure(MessageOutbox message, Throwable failure) {
+        log.error("outbox message send failed, id={}, topic={}, key={}",
+                message.getId(), message.getTopic(), message.getMessageKey(), failure);
+        hmdpMetrics.recordOutboxFailed(message.getTopic());
+        if (!messageOutboxService.markFailed(message)) {
+            log.warn("ignore stale outbox failure callback, id={}, topic={}, key={}",
+                    message.getId(), message.getTopic(), message.getMessageKey());
+        } else if (MessageOutboxStatus.DEAD.equals(message.getStatus())) {
+            log.error("outbox message exhausted retries and is now DEAD, id={}, topic={}, key={}",
+                    message.getId(), message.getTopic(), message.getMessageKey());
+        }
     }
 
     private Object deserializePayload(String topic, String payload) {

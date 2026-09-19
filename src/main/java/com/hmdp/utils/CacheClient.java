@@ -1,122 +1,90 @@
 package com.hmdp.utils;
 
-import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
+import com.hmdp.cache.CacheBusyException;
+import com.hmdp.monitoring.HmdpMetrics;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
-
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 @Component
 public class CacheClient {
-    private final StringRedisTemplate stringRedisTemplate;
+    private final StringRedisTemplate redis;
+    private final HmdpMetrics metrics;
+    private final Semaphore loaders=new Semaphore(16);
+    private static final DefaultRedisScript<Long> RELEASE=new DefaultRedisScript<>(
+            "if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) end return 0",Long.class);
+    private static final DefaultRedisScript<Long> FILL=new DefaultRedisScript<>("""
+            if redis.call('get',KEYS[2]) ~= ARGV[1] then return 0 end
+            if (redis.call('get',KEYS[3]) or '0') ~= ARGV[2] then return 0 end
+            redis.call('psetex',KEYS[1],ARGV[3],ARGV[4])
+            return 1
+            """,Long.class);
 
-    public CacheClient(StringRedisTemplate stringRedisTemplate) {
-        this.stringRedisTemplate = stringRedisTemplate;
+    public CacheClient(StringRedisTemplate redis,HmdpMetrics metrics) { this.redis=redis;this.metrics=metrics; }
+    public static String generationKey(String key) { return "cache:generation:{"+key+"}"; }
+    public static String lockKey(String key) { return RedisConstants.LOCK_CACHE_REBUILD_KEY+"{"+key+"}"; }
+
+    public <R,ID> R queryWithMutex(String prefix,ID id,Class<R> type,Function<ID,R> fallback,Long ttl,TimeUnit unit) {
+        return load(prefix+id,json->JSONUtil.toBean(json,type),()->fallback.apply(id),ttl,unit);
     }
-
-    private void set(String key, Object value, Long time, TimeUnit timeUnit) {
-        stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(value), time, timeUnit);
+    public <R,ID> R queryWithPassThrough(String prefix,ID id,Class<R> type,Function<ID,R> fallback,Long ttl,TimeUnit unit) {
+        return queryWithMutex(prefix,id,type,fallback,ttl,unit);
     }
-
-    /**
-     * Reads a single value through Redis and caches a short-lived empty marker when the fallback returns {@code null}.
-     */
-    public <R, ID> R queryWithPassThrough(String keyPrefix, ID id, Class<R> type, Function<ID, R> dbFallback, Long time,
-                                          TimeUnit timeUnit) {
-        String key = keyPrefix + id;
-        String json = stringRedisTemplate.opsForValue().get(key);
-
-        if (StrUtil.isNotEmpty(json)) {
-            return JSONUtil.toBean(json, type);
-        }
-        if (json != null) {
-            return null;
-        }
-
-        R r = dbFallback.apply(id);
-        if (r == null) {
-            stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
-            return null;
-        }
-
-        set(key, r, time, timeUnit);
-        return r;
+    public <ID,E> List<E> queryWithPassThroughList(String prefix,ID id,Class<E> type,Function<ID,List<E>> fallback,Long ttl,TimeUnit unit) {
+        return load(prefix+id,json->JSONUtil.toList(json,type),()->fallback.apply(id),ttl,unit);
     }
-
-    /**
-     * 通过互斥锁重建热点缓存。
-     *
-     * <p>锁获取成功后会再次读取缓存，避免等待锁的线程重复访问数据库；未查询到数据时写入空值缓存。
-     * 该方法可与入口处的布隆过滤器组合，分别防护缓存击穿和缓存穿透。</p>
-     */
-    public <R, ID> R queryWithMutex(String keyPrefix, ID id, Class<R> type, Function<ID, R> dbFallback, Long time,
-                                    TimeUnit timeUnit) {
-        String key = keyPrefix + id;
-        String json = stringRedisTemplate.opsForValue().get(key);
-        if (json != null) {
-            return deserialize(json, type);
-        }
-
-        String lockKey = RedisConstants.LOCK_CACHE_REBUILD_KEY + key;
-        Boolean lockAcquired = stringRedisTemplate.opsForValue().setIfAbsent(
-                lockKey,
-                "1",
-                RedisConstants.CACHE_REBUILD_LOCK_TTL,
-                TimeUnit.SECONDS
-        );
-        if (!Boolean.TRUE.equals(lockAcquired)) {
-            // 其他请求正在回填，读取最新缓存而不是回源数据库。
-            return deserialize(stringRedisTemplate.opsForValue().get(key), type);
-        }
-
+    private <R> R decode(String json,Function<String,R> decoder) { return json.isEmpty()?null:decoder.apply(json); }
+    private <R> R load(String key,Function<String,R> decoder,Supplier<R> fallback,long ttl,TimeUnit unit) {
+        String json=redis.opsForValue().get(key);
+        if(json!=null) { record(key,json.isEmpty()?"redis_null":"redis"); return decode(json,decoder); }
+        String token=UUID.randomUUID().toString();
+        String lock=lockKey(key);
+        if(!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(lock,token,RedisConstants.CACHE_REBUILD_LOCK_TTL,TimeUnit.SECONDS)))
+            return waitForValue(key,decoder);
+        boolean acquired=false;
         try {
-            // 双重判定：竞争锁的时间窗口内缓存可能已被其他线程填充。
-            String latestJson = stringRedisTemplate.opsForValue().get(key);
-            if (latestJson != null) {
-                return deserialize(latestJson, type);
+            json=redis.opsForValue().get(key);
+            if(json!=null) { record(key,json.isEmpty()?"redis_null":"redis"); return decode(json,decoder); }
+            acquired=loaders.tryAcquire();
+            if(!acquired) throw new CacheBusyException();
+            String generation=redis.opsForValue().get(generationKey(key));
+            record(key,"database");
+            R value=fallback.get();
+            long ttlMillis=value==null?TimeUnit.MINUTES.toMillis(RedisConstants.CACHE_NULL_TTL):unit.toMillis(ttl);
+            Long written=redis.execute(FILL,List.of(key,lock,generationKey(key)),token,generation==null?"0":generation,
+                    Long.toString(ttlMillis),value==null?"":JSONUtil.toJsonStr(value));
+            if(!Long.valueOf(1).equals(written)) {
+                // A concurrent invalidation or expired lease forbids publishing this potentially stale result.
+                json=redis.opsForValue().get(key);
+                if(json!=null) return decode(json,decoder);
+                throw new CacheBusyException();
             }
-
-            R value = dbFallback.apply(id);
-            if (value == null) {
-                stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
-                return null;
-            }
-            set(key, value, time, timeUnit);
             return value;
         } finally {
-            stringRedisTemplate.delete(lockKey);
+            if(acquired) loaders.release();
+            try { redis.execute(RELEASE,List.of(lock),token); }
+            catch(RuntimeException ignored) { record(key,"lock_release_error"); }
         }
     }
-
-    /**
-     * Reads a list through Redis. An empty list is cached as a valid result; only a {@code null} fallback is negative-cached.
-     */
-    public <ID, E> List<E> queryWithPassThroughList(String keyPrefix, ID id, Class<E> elementType,
-                                                    Function<ID, List<E>> dbFallback, Long time, TimeUnit timeUnit) {
-        String key = keyPrefix + id;
-        String json = stringRedisTemplate.opsForValue().get(key);
-
-        if (StrUtil.isNotEmpty(json)) {
-            return JSONUtil.toList(json, elementType);
-        }
-        if (json != null) {
-            return null;
-        }
-
-        List<E> list = dbFallback.apply(id);
-        if (list == null) {
-            stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
-            return null;
-        }
-
-        set(key, list, time, timeUnit);
-        return list;
+    private <R> R waitForValue(String key,Function<String,R> decoder) {
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(RedisConstants.CACHE_REBUILD_WAIT_TIMEOUT_MILLIS);
+        do {
+            String json=redis.opsForValue().get(key);
+            if(json!=null) { record(key,json.isEmpty()?"rebuild_wait_null":"rebuild_wait_hit"); return decode(json,decoder); }
+            try { Thread.sleep(RedisConstants.CACHE_REBUILD_POLL_INTERVAL_MILLIS); }
+            catch(InterruptedException interrupted) { Thread.currentThread().interrupt();throw new CacheBusyException(); }
+        } while(System.nanoTime()<deadline);
+        record(key,"rebuild_wait_timeout");
+        throw new CacheBusyException();
     }
-
-    private <R> R deserialize(String json, Class<R> type) {
-        return StrUtil.isNotEmpty(json) ? JSONUtil.toBean(json, type) : null;
+    private void record(String key,String tier) {
+        if(key.startsWith(RedisConstants.CACHE_SHOP_KEY)) metrics.recordShopCacheLookup(tier);
     }
 }

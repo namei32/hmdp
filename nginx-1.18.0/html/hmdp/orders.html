@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的优惠券订单</title><link rel="stylesheet" href="./css/element.css"><link rel="stylesheet" href="./css/coupon.css"></head>
+<body><div id="app">
+<nav><a href="./index.html">首页</a><a href="./info.html">个人中心</a><a href="./merchant.html">商家工作台</a></nav>
+<h1>我的优惠券订单</h1>
+<p class="meta">查看支付结果和使用凭证。未支付订单关闭后，名额释放完成即可重新抢购。</p>
+<el-button @click="load(true)" :loading="loading">刷新订单</el-button>
+<div v-if="!items.length && !loading" class="empty">暂无订单，先去商家页面看看优惠活动吧。</div>
+<div class="card" v-for="item in items" :key="item.orderId">
+  <div class="line"><strong>{{item.title || '历史优惠券订单'}}</strong><el-tag>{{stateName(item.status)}}</el-tag></div>
+  <div class="line"><span class="price">{{money(item.amount)}}</span><el-button @click="openOrder(item.orderId)">查看详情</el-button></div>
+  <div class="meta">订单号：{{item.orderId}}</div>
+</div>
+<el-button v-if="hasMore" @click="load(false)" :loading="loading">加载更多</el-button>
+<el-dialog title="订单详情" :visible.sync="visible" width="94%" :close-on-click-modal="false">
+  <div v-if="detail">
+    <h3>{{detail.title || '历史优惠券订单'}}</h3><p class="price">{{money(detail.amount)}}</p>
+    <p>订单状态：{{stateName(detail.status)}}</p>
+    <p v-if="detail.paymentStatus">支付状态：{{paymentName(detail.paymentStatus)}}</p>
+    <p class="meta">订单号：{{detail.orderId}}</p><p class="meta">{{detail.rules}}</p>
+    <p v-if="detail.status==='UNPAID'" class="meta">支付截止：{{detail.expiresAt}}</p>
+    <p class="meta" v-if="detail.useBegin">使用期限：{{detail.useBegin}} 至 {{detail.useEnd}}</p>
+    <div v-if="detail.redeemCode"><p>到店后请向商家出示核销码：</p><div class="code">{{detail.redeemCode}}</div></div>
+    <p class="meta" v-if="!detail.managed">此历史订单仅供查询。</p>
+    <div class="actions">
+      <el-button type="primary" v-if="detail.managed && detail.status==='UNPAID'" :loading="busy" @click="pay">模拟支付</el-button>
+      <el-button v-if="detail.managed && detail.status==='UNPAID'" :disabled="busy" @click="closeOrder">关闭订单</el-button>
+      <el-button @click="openOrder(detail.orderId)" :disabled="busy">刷新状态</el-button>
+    </div>
+    <p class="meta" v-if="detail.status==='UNPAID'">演示使用模拟支付，不会产生真实扣款。</p>
+  </div>
+</el-dialog>
+</div>
+<script src="./js/vue.js"></script><script src="./js/axios.min.js"></script><script src="./js/element.js"></script><script src="./js/common.js"></script>
+<script>
+new Vue({
+  el:"#app",data:{items:[],detail:null,visible:false,busy:false,loading:false,hasMore:false,cursor:null},
+  created(){this.load(true);const id=util.getUrlParam("id");if(id)this.openOrder(id);},
+  methods:{
+    stateName(value){return {UNPAID:"待支付",PAID:"待核销",USED:"已核销",CLOSED:"已关闭",LEGACY:"历史订单"}[value]||value;},
+    paymentName(value){return {PENDING:"结果待确认",SUCCEEDED:"支付成功",REFUND_PENDING:"退款处理中",REFUNDED:"已退款"}[value]||value;},
+    money(value){return value==null?"金额待核对":"¥"+(value/100).toFixed(2);},
+    async load(reset){
+      if(this.loading)return;this.loading=true;
+      try{
+        const {data}=await axios.get("/orders",{params:{size:20,beforeId:reset?null:this.cursor}});
+        this.items=reset?data:this.items.concat(data);this.hasMore=data.length===20;
+        this.cursor=data.length?data[data.length-1].orderId:this.cursor;
+      }catch(e){this.$message.error(String(e));}finally{this.loading=false;}
+    },
+    async openOrder(id){
+      try{const {data}=await axios.get("/orders/"+encodeURIComponent(id));this.detail=data;this.visible=true;}
+      catch(e){this.$message.error(String(e));}
+    },
+    async pay(){
+      if(this.busy || !this.detail)return;this.busy=true;const id=this.detail.orderId;
+      try{
+        const {data:payment}=await axios.post("/orders/"+id+"/payment");
+        const {data}=await axios.post("/payments/"+encodeURIComponent(payment.paymentNo)+"/simulate");
+        this.detail=data;this.$message.success("支付结果已更新");await this.load(true);
+      }catch(e){this.$message.info(String(e)+"，请刷新订单状态确认结果");await this.openOrder(id);}
+      finally{this.busy=false;}
+    },
+    async closeOrder(){
+      if(this.busy || !this.detail)return;this.busy=true;
+      try{const {data}=await axios.post("/orders/"+this.detail.orderId+"/close");this.detail=data;this.$message.success("订单已关闭");await this.load(true);}
+      catch(e){this.$message.error(String(e));}finally{this.busy=false;}
+    }
+  }
+});
+</script></body></html>

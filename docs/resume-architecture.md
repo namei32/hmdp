@@ -1,16 +1,18 @@
-# 简历能力与代码映射
+# 简历能力与当前代码映射
 
-本页仅记录当前项目已落地的关键链路，避免简历描述与代码实现脱节。
+以优惠券秒杀和交易闭环作为主线，不把可选组件全部堆成独立亮点。完整项目分析见 [STAR 分析](seckill-star-analysis.md)，可直接使用的简历见 [resume.md](resume.md)。
 
-| 简历表述 | 代码入口 |
-| --- | --- |
-| 责任链校验商家秒杀券创建参数 | `SeckillVoucherCreateValidationChain` 按 `@Order` 执行必填、库存和时间校验；`VoucherServiceImpl#addSeckillVoucher` 在持久化前调用。 |
-| AOP + Redisson 防重复提交 | `@NoRepeatSubmit` 与 `NoRepeatSubmitAspect` 使用用户 ID（匿名时 IP）和 SpEL 业务键生成 Redisson `RLock` 执行锁，并以带 TTL 的成功/未知状态标记控制重复请求；优惠券创建和秒杀下单接口均已接入。 |
-| 布隆过滤器、双重判定锁、空值缓存 | `ShopServiceImpl#queryShopById` 先检查 Redisson Bloom Filter，`CacheClient#queryWithMutex` 在缓存未命中时获取互斥锁后再次读缓存，并对不存在记录写入短 TTL 空值。 |
-| Canal Binlog 异步通知与写后查询 | `CanalBinlogListener` 解析 `tb_shop`/`tb_voucher` 行变更；`CanalWriteAfterQueryService` 回查主库快照后通过 `MessageOutboxService` 投递 `db.change`，并广播缓存失效。 |
-| ShardingSphere 优惠券模板分库分表 | `CouponTemplate` 使用逻辑表 `tb_coupon_template`；`CouponTemplateShardingAlgorithm` 根据 `merchant_id` 的不同哈希位稳定、均衡地选择库和表，避免同键取模造成半数分片闲置；完整规则位于 `sharding-jdbc.yaml`，通过 `application-sharding.yaml` 的 JDBC Driver 接入。 |
-| Lua 原子扣库存、Kafka 解耦下单 | `lua/seckill.lua` 原子扣减库存并记录用户领取状态，`VoucherOrderServiceImpl` 将订单写入 Outbox，`SeckillOrderListener` 异步落库，对账任务补偿异常状态。 |
+| 能力 | 实现 | 证据 |
+|---|---|---|
+| Lua 原子预占与一人一份有效资格 | ReservationCache、lua/reservation/reserve.lua | 80 用户竞争 10 份；重复请求不重复扣减；错误 key 类型先于写操作拒绝 |
+| Kafka 异步建单 | PurchaseApplication、ReservationWorker、PurchaseConsumer | ACK 受理、发送确认丢失补发、停止消费者后恢复、完整 HTTP 并发测量 |
+| MySQL 业务幂等与库存安全 | PurchaseProcessor、PurchaseRequestRepository、生成列有效订单唯一键 | 同消息重放、同用户不同请求、事务回滚、库存不足暂停、增量迁移测试 |
+| Outbox 与占用释放 | ReservationLedger、ReservationCoordinator、SeckillOrderWorker | 取消与建单竞争、释放确认丢失、旧确认不复活已释放占用 |
+| Redis 故障恢复 | 活动 epoch、run_id 校验、库存守恒及关闭事件水位 | key 丢失、进程身份变化模拟、版本切换、旧消息隔离、已关订单不重复回补 |
+| 失败审计与原 ID 重放 | PurchaseFailures、PurchaseKafkaConfiguration | DLT 可靠投递、原始消息保存、跨商家重放拒绝 |
+| 商家授权与订单快照 | MerchantAccess、VoucherServiceImpl、SeckillOrderRepository | 匿名/跨商家拒绝，价格变更不改变订单快照 |
+| 支付/关单/核销 | CouponOrderService、CouponTradeRepository、MockPaymentGateway | 回调幂等、关闭竞争、迟到扣款退款、取消后重买、核销唯一记录 |
+| 热点查询缓存 | CacheClient、CacheInvalidationPublisher/Subscriber、CatalogCacheTasks | 锁归属、失效代数、回填竞态、40 并发冷读合并回源 |
+| 交付与复现 | scripts/test-seckill.sh、collect-reservation-evidence.py | 真实中间件隔离测试、前端行为检查、源码摘要与测量 JSON |
 
-## 启用边界
-
-Canal 和 ShardingSphere 都默认关闭，避免本地单库启动依赖额外基础设施。开启方式与所需环境变量见项目根目录的 `README.md`。Canal 事件先写 Outbox 再由调度器投递 Kafka，因此 Kafka 短暂不可用不会丢失已处理的 Binlog 通知。
+当前订单未分库分表；ShardingSphere 是可选优惠券模板分片。Canal 是元数据变更与缓存通知，不是 Redis 预占库存恢复器。AI 客服是可选查询能力，不参与建单决策。旧秒杀的吞吐数据不能替代本次链路的实测数据。

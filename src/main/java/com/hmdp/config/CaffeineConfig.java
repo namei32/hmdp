@@ -19,7 +19,8 @@ public class CaffeineConfig {
         return Caffeine.newBuilder()
                 .initialCapacity(256)
                 .maximumSize(RedisConstants.LOCAL_SHOP_CACHE_MAX_SIZE)
-                .expireAfterWrite(RedisConstants.LOCAL_SHOP_CACHE_TTL, TimeUnit.MINUTES)
+                .expireAfterWrite(RedisConstants.LOCAL_SHOP_CACHE_TTL, TimeUnit.SECONDS)
+                .recordStats()
                 .build();
     }
 
@@ -28,7 +29,8 @@ public class CaffeineConfig {
         return Caffeine.newBuilder()
                 .initialCapacity(256)
                 .maximumSize(RedisConstants.LOCAL_VOUCHER_LIST_CACHE_MAX_SIZE)
-                .expireAfterWrite(RedisConstants.LOCAL_VOUCHER_LIST_CACHE_TTL, TimeUnit.MINUTES)
+                .expireAfterWrite(RedisConstants.LOCAL_VOUCHER_LIST_CACHE_TTL, TimeUnit.SECONDS)
+                .recordStats()
                 .build();
     }
 }

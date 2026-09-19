@@ -1,6 +1,8 @@
 package com.hmdp.canal;
 
 import com.hmdp.cache.CacheInvalidationPublisher;
+import com.hmdp.cache.CatalogCacheTasks;
+import org.springframework.transaction.annotation.Transactional;
 import com.hmdp.entity.Shop;
 import com.hmdp.entity.Voucher;
 import com.hmdp.mapper.ShopMapper;
@@ -29,18 +31,21 @@ public class CanalWriteAfterQueryService {
     private final VoucherMapper voucherMapper;
     private final MessageOutboxService messageOutboxService;
     private final CacheInvalidationPublisher cacheInvalidationPublisher;
+    private final CatalogCacheTasks cacheTasks;
 
     public CanalWriteAfterQueryService(
             ShopMapper shopMapper,
             VoucherMapper voucherMapper,
             MessageOutboxService messageOutboxService,
-            CacheInvalidationPublisher cacheInvalidationPublisher) {
+            CacheInvalidationPublisher cacheInvalidationPublisher, CatalogCacheTasks cacheTasks) {
         this.shopMapper = shopMapper;
         this.voucherMapper = voucherMapper;
         this.messageOutboxService = messageOutboxService;
         this.cacheInvalidationPublisher = cacheInvalidationPublisher;
+        this.cacheTasks = cacheTasks;
     }
 
+    @Transactional
     public void handle(CanalRowChange change) {
         if (change == null || change.tableName() == null || change.primaryKey() == null) {
             return;
@@ -57,6 +62,7 @@ public class CanalWriteAfterQueryService {
     private void handleShopChange(CanalRowChange change, String tableName) {
         Shop current = shopMapper.selectById(change.primaryKey());
         Long shopId = current == null ? change.primaryKey() : current.getId();
+        if (shopId!=null) cacheTasks.request("tb_shop".equals(tableName)?"shop":"voucher_list",shopId);
         publish(change, tableName, shopId, current != null);
         cacheInvalidationPublisher.publishShopInvalidation(shopId, invalidationReason(change));
     }
@@ -64,8 +70,14 @@ public class CanalWriteAfterQueryService {
     private void handleVoucherChange(CanalRowChange change, String tableName) {
         Voucher current = voucherMapper.selectById(change.primaryKey());
         Long shopId = current == null ? shopIdFromBinlog(change) : current.getShopId();
+        if (shopId!=null) cacheTasks.request("tb_shop".equals(tableName)?"shop":"voucher_list",shopId);
         publish(change, tableName, shopId, current != null);
         cacheInvalidationPublisher.publishVoucherListInvalidation(shopId, invalidationReason(change));
+        Long oldShop=parseLong(change.beforeColumns().get("shop_id"));
+        if (oldShop!=null && !oldShop.equals(shopId)) {
+            cacheTasks.request("voucher_list",oldShop);
+            cacheInvalidationPublisher.publishVoucherListInvalidation(oldShop,invalidationReason(change));
+        }
     }
 
     private void publish(CanalRowChange change, String tableName, Long shopId, boolean writeAfterQueryHit) {

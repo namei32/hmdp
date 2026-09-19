@@ -46,6 +46,21 @@ mybatis-plus:
   type-aliases-package: com.hmdp.entity
 
 hmdp:
+  purchase:
+    partitions: ${HMDP_PURCHASE_PARTITIONS:6}
+    replicas: ${HMDP_PURCHASE_REPLICAS:1}
+    min-insync-replicas: ${HMDP_PURCHASE_MIN_ISR:1}
+    concurrency: ${HMDP_PURCHASE_CONCURRENCY:3}
+    max-in-flight: ${HMDP_PURCHASE_MAX_IN_FLIGHT:32}
+    send-timeout-millis: 3000
+    reservation-scan-ms: ${HMDP_RESERVATION_SCAN_MS:100}
+    reservation-lease-millis: ${HMDP_RESERVATION_LEASE_MS:15000}
+    max-queue-seconds: ${HMDP_PURCHASE_MAX_QUEUE_SECONDS:300}
+    max-lag: ${HMDP_PURCHASE_MAX_LAG:10000}
+    retention-millis: ${HMDP_PURCHASE_RETENTION_MS:604800000}
+    listener-enabled: ${HMDP_PURCHASE_LISTENER_ENABLED:true}
+  cache:
+    local-enabled: ${HMDP_LOCAL_CACHE_ENABLED:true}
   scheduler:
     local-enabled: ${HMDP_LOCAL_SCHEDULER_ENABLED:true}
   jwt:
@@ -67,7 +82,32 @@ hmdp:
     filter: ${HMDP_CANAL_FILTER:hmdp\\.tb_(shop|voucher)}
     batch-size: ${HMDP_CANAL_BATCH_SIZE:100}
     reconnect-delay-millis: ${HMDP_CANAL_RECONNECT_DELAY_MILLIS:5000}
+  trade:
+    payment-seconds: ${HMDP_PAYMENT_SECONDS:900}
+    mock-payment-enabled: ${HMDP_MOCK_PAYMENT_ENABLED:false}
+    mock-callback-secret: ${HMDP_MOCK_CALLBACK_SECRET:}
+    scan-delay-ms: 1000
+    batch-size: 100
+    lease-seconds: 30
   seckill:
+    order:
+      max-concurrent-orders: ${HMDP_SECKILL_MAX_CONCURRENT_ORDERS:8}
+      max-concurrent-queries: ${HMDP_SECKILL_MAX_CONCURRENT_QUERIES:2}
+      transaction-timeout-seconds: 3
+      admission-burst: ${HMDP_SECKILL_ADMISSION_BURST:40}
+      admission-rate: ${HMDP_SECKILL_ADMISSION_RATE:200}
+      metadata-ttl-seconds: 3
+      buyer-ttl-seconds: 86400
+      publish-delay-ms: ${HMDP_SECKILL_PUBLISH_DELAY_MS:250}
+      cache-delay-ms: ${HMDP_SECKILL_CACHE_DELAY_MS:500}
+      batch-size: 100
+      max-publish-in-flight: 32
+      lease-seconds: 120
+      retry-max-seconds: 30
+      kafka-replicas: ${HMDP_SECKILL_KAFKA_REPLICAS:1}
+    # Legacy protocol must be drained before upgrade; never run its compensator against new tasks.
+    legacy-reconciliation:
+      enabled: false
     reconciliation:
       enabled: ${HMDP_SECKILL_RECONCILIATION_ENABLED:true}
       fixed-delay: ${HMDP_SECKILL_RECONCILIATION_FIXED_DELAY:60000}

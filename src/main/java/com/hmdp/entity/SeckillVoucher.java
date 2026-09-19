@@ -36,6 +36,9 @@ public class SeckillVoucher implements Serializable {
      * 库存
      */
     private Integer stock;
+    private Integer totalStock;
+    private LocalDateTime useBeginTime;
+    private LocalDateTime useEndTime;
 
     /**
      * 创建时间
